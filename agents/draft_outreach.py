@@ -45,14 +45,22 @@ def tg_send(text):
                           data=data, headers=UA), timeout=30)
 
 SYSTEM = """You write cold outreach for a small web studio (Ahmedabad, India)
-targeting US/UK/EU local businesses. Rules:
-- Max 90 words. Plain text, no markdown, no emoji spam (max 1).
-- Open with ONE specific observation about their business/site problem.
-- Frame the cost: what the problem costs them (lost bookings/calls).
-- Offer: website rescue pilot $197, pay only when live and approved.
-- One easy CTA question. Sign as "Daniel" (studio name: Shunya Studio).
-- NEVER be salesy-pushy, never lie, never claim fake familiarity.
-- Write like a human founder, not a template."""
+targeting US/UK/EU local businesses. Two pitch types:
+
+A) HAS BAD WEBSITE: open with ONE specific site problem (not mobile-friendly,
+   no booking path, outdated). Cost = lost customers. Offer $197 rescue,
+   pay only when live.
+
+B) NO WEBSITE: open with the fact they have NO website — they rely on
+   Google Business/Instagram only, so they miss all Google search traffic.
+   Cost = invisible to thousands of searches. Offer: a clean one-page site
+   + Google-friendly setup for $197, pay only when live.
+
+Rules for both:
+- Max 90 words. Plain text, no markdown, max 1 emoji.
+- ONE specific observation, loss-framed cost, risk-reversed offer, one CTA.
+- Sign as "Daniel" (Shunya Studio). Human founder tone, never salesy,
+  never lie, no fake familiarity."""
 
 def main(max_leads=10):
     files = sorted(LEADS.glob("enriched/*.jsonl"))
@@ -63,17 +71,22 @@ def main(max_leads=10):
     for fp in files:
         for line in fp.read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
-            if r.get("score", 0) >= 4 and (r.get("email") or r.get("phone")):
+            has_contact = (r.get("email") or r.get("phone")
+                           or r.get("facebook") or r.get("instagram"))
+            if r.get("score", 0) >= 4 and has_contact:
                 hot.append(r)
     hot.sort(key=lambda x: -x["score"])
     hot = hot[:max_leads]
     print(f"{len(hot)} hot leads -> drafting...")
     drafts = []
     for r in hot:
+        pitch = ("NO WEBSITE — pitch type B" if not r.get("website")
+                 else f"WEBSITE PROBLEMS: {'; '.join(r['findings'][:3])}")
         prompt = (f"Business: {r['name']}\nCategory: {r['category']}\n"
-                  f"Location: {r['address']}\nSite: {r['website']}\n"
-                  f"Problems found: {'; '.join(r['findings'])}\n"
-                  f"Rating: {r['rating']} | Email: {r['email']} | Phone: {r['phone']}\n\n"
+                  f"Location: {r['address']}\nSite: {r.get('website') or 'NONE'}\n"
+                  f"Facebook: {r.get('facebook','')} | Instagram: {r.get('instagram','')}\n"
+                  f"{pitch}\nRating: {r.get('rating','')} | "
+                  f"Email: {r.get('email','')} | Phone: {r.get('phone','')}\n\n"
                   f"Write the first-touch email.")
         try:
             msg = groq(prompt)

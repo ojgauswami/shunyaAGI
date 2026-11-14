@@ -27,7 +27,7 @@ jobs:
                   "Portland, Oregon, USA" "Charlotte, North Carolina, USA" \
                   "Kansas City, Missouri, USA" "Phoenix, Arizona, USA")
           CITY="${CITIES[$((DAY % ${#CITIES[@]}))]}"
-          CATS="dentist,lawyer,accountant,chiropractor,veterinary,salon,gym"
+          CATS="dentist,lawyer,accountant,chiropractor,veterinary,salon,gym,restaurant,car_repair,pharmacy"
           echo "Today: $CITY"
           python agents/osm_scraper.py "$CITY" "$CATS"
 

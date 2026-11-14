@@ -83,15 +83,18 @@ def scrape(place, categories):
             phone = t.get("phone") or t.get("contact:phone") or ""
             site = t.get("website") or t.get("contact:website") or ""
             email = t.get("email") or t.get("contact:email") or ""
+            fb = t.get("contact:facebook") or t.get("facebook") or ""
+            insta = t.get("contact:instagram") or t.get("instagram") or ""
             addr = " ".join(filter(None, [
                 t.get("addr:housenumber", ""), t.get("addr:street", ""),
                 t.get("addr:city", ""), t.get("addr:state", ""),
                 t.get("addr:postcode", "")])).strip()
-            # keep only leads with SOME contact path
-            if not (site or phone or email):
+            # keep leads with ANY contact path (site OR phone OR email OR socials)
+            if not (site or phone or email or fb or insta):
                 continue
             rows.append({"name": name, "phone": phone, "email": email,
-                         "website": site, "address": addr,
+                         "website": site, "facebook": fb, "instagram": insta,
+                         "address": addr,
                          "category": cat,
                          "rating": "", "place_id": el.get("id", "")})
             n_new += 1
@@ -101,7 +104,8 @@ def scrape(place, categories):
     out = LEADS / f"osm_{safe}.csv"
     with out.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=["name","phone","email","website",
-                                          "address","category","rating","place_id"])
+                                          "facebook","instagram","address",
+                                          "category","rating","place_id"])
         w.writeheader(); w.writerows(rows)
     print(f"Saved {len(rows)} leads -> {out}")
 

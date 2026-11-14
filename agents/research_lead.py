@@ -29,8 +29,8 @@ def audit_site(website):
     findings = []
     score = 0
     if not website:
-        return {"website": "", "score": 0, "findings": ["NO WEBSITE"],
-                "pitch_hook": "no website at all"}
+        return {"website": "", "score": 5, "findings": ["NO WEBSITE"],
+                "pitch_hook": "no website — invisible on Google search"}
     url = website if website.startswith("http") else "https://" + website
     status, html, final = fetch(url)
     if status == 0:
@@ -87,6 +87,7 @@ def main(csv_path):
             rec = {
                 "name": r.get("name", ""), "phone": r.get("phone", ""),
                 "email": r.get("email", ""), "website": audit.get("website", r.get("website","")),
+                "facebook": r.get("facebook", ""), "instagram": r.get("instagram", ""),
                 "address": r.get("address", ""), "place_id": r.get("place_id", ""),
                 "rating": r.get("rating", ""), "category": r.get("category", ""),
                 "score": audit.get("score", 0), "findings": audit.get("findings", []),
