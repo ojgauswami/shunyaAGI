@@ -11,9 +11,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LEADS = ROOT / "leads"
 ENV = {}
-for line in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
-    if "=" in line and not line.startswith("#"):
-        k, v = line.split("=", 1); ENV[k.strip()] = v.strip()
+ENV_FILE = ROOT / ".env"
+if ENV_FILE.exists():
+    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+        if "=" in line and not line.startswith("#"):
+            k, v = line.split("=", 1); ENV[k.strip()] = v.strip()
+import os
+for k in ("GROQ_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_USER_ID"):
+    if os.environ.get(k):
+        ENV[k] = os.environ[k]
 
 GROQ = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = "openai/gpt-oss-120b"

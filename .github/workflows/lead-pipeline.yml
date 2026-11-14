@@ -1,0 +1,52 @@
+name: Lead Pipeline
+
+on:
+  schedule:
+    # Twice daily — catches US morning + evening IST overlap windows
+    - cron: "0 3 * * *"   # ~8:30am IST
+    - cron: "0 15 * * *"  # ~8:30pm IST
+  workflow_dispatch: {}    # manual "Run workflow" button
+
+jobs:
+  leads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Scrape leads (rotating US cities)
+        env:
+          DAY: ${{ github.run_number }}
+        run: |
+          CITIES=("Austin, Texas, USA" "Denver, Colorado, USA" "Nashville, Tennessee, USA" \
+                  "Tampa, Florida, USA" "Columbus, Ohio, USA" "Raleigh, North Carolina, USA" \
+                  "Portland, Oregon, USA" "Charlotte, North Carolina, USA" \
+                  "Kansas City, Missouri, USA" "Phoenix, Arizona, USA")
+          CITY="${CITIES[$((DAY % ${#CITIES[@]}))]}"
+          CATS="dentist,lawyer,accountant,chiropractor,veterinary,salon,gym"
+          echo "Today: $CITY"
+          python agents/osm_scraper.py "$CITY" "$CATS"
+
+      - name: Audit websites & score leads
+        run: |
+          for f in leads/osm_*.csv; do
+            python agents/research_lead.py "$f"
+          done
+
+      - name: Draft outreach & notify Telegram
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
+        run: python agents/draft_outreach.py 8
+
+      - name: Upload lead artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: leads-${{ github.run_number }}
+          path: leads/
+          retention-days: 30
