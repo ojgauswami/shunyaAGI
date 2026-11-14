@@ -246,3 +246,6 @@ def main(max_leads=10):
     n_chan = sum(1 for c in manual_cards if c[3])
     print(f"Done: {auto_count} auto-queued | {n_appr} await approval "
           f"| {n_chan} manual-channel drafts sent to Telegram.")
+
+if __name__ == "__main__":
+    main(int(sys.argv[1]) if len(sys.argv) > 1 else 10)
