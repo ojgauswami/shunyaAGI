@@ -1,5 +1,20 @@
 # One-Main-Agent Business System — Plan (Budget: ₹0)
 
+## LIVE STATUS (night of build)
+
+- ✅ Sunny bot LIVE on Telegram (@Shunya_AGI_bot) — laptop mode
+- ✅ Cloud pipeline PROVEN: GitHub Actions scraped US leads → audited
+  websites → drafted outreach → sent to Telegram (run 43637398397, all green)
+- ✅ Pipeline runs 2x daily automatically (cron) — works with laptop off
+- ✅ Sunny-bot poller every 15 min on GitHub = always-on chat (~15min latency)
+- ✅ Secrets on GitHub (GROQ_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_USER_ID)
+- ✅ Repo: github.com/ojgauswami/shunyaAGI (private)
+- ✅ Hermes Agent v0.23.1 installed at D:\hermes (CLI+gateway+TUI OK;
+  web UI build OOM'd on 8GB — non-blocking)
+- ✅ Cloudflare 24/7 worker code ready: cloud/worker.js + cloud/DEPLOY.md
+  — needs user's free Cloudflare signup (10 min) for instant replies
+- ⏳ gmaps_scraper.exe still downloading (backup scraper; OSM works)
+
 ## What you actually want (my understanding)
 
 - **1 main "CEO agent"** that runs everything, controls it from phone + laptop
