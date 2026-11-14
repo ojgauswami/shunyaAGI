@@ -1,8 +1,8 @@
 name: Sunny Bot (cloud mode)
 
 on:
-  schedule:
-    - cron: "*/15 * * * *"   # every 15 min — replies within ~15 min
+  # Webhook mode is active (Cloudflare worker) — polling disabled to avoid
+  # getUpdates conflicts. Re-enable schedule only if webhook is removed.
   workflow_dispatch: {}
 
 concurrency:

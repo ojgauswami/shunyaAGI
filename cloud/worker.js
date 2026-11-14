@@ -24,8 +24,8 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET") return new Response("Sunny online");
 
-    // webhook secret check (Telegram sends ?secret_token=)
-    if (url.searchParams.get("secret_token") !== env.WEBHOOK_SECRET)
+    // webhook secret check — Telegram sends it as a header, not query param
+    if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.WEBHOOK_SECRET)
       return new Response("forbidden", { status: 403 });
 
     const upd = await request.json();

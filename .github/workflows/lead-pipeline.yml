@@ -47,6 +47,13 @@ jobs:
           TELEGRAM_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
         run: python agents/draft_outreach.py 8
 
+      - name: Push drafts to Cloudflare worker KV
+        env:
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+        run: python cloud/push_drafts.py
+
       - name: Persist bot state (draft approvals)
         run: |
           git config user.name "sunny-bot"
