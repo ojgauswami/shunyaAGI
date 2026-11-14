@@ -99,16 +99,46 @@ def main(max_leads=10):
     out = LEADS / "drafts.json"
     out.write_text(json.dumps(drafts, indent=2, ensure_ascii=False),
                    encoding="utf-8")
-    # send batch to Telegram for approval (compact)
-    lines = [f"✉️ OUTREACH DRAFTS — {len(drafts)} ready\n"]
-    for i, d in enumerate(drafts, 1):
+    # register in state/drafts.json so gh_bot approvals reach outbox
+    state_dir = ROOT / "state"; state_dir.mkdir(exist_ok=True)
+    pend_path = state_dir / "drafts.json"
+    pend = json.loads(pend_path.read_text()) if pend_path.exists() else {}
+    dids = []
+    for i, d in enumerate(drafts):
+        did = f"pipe_{int(time.time())}_{i}"
         r = d["lead"]
-        lines.append(f"\n--- #{i} {r['name']} ({r['category']}) ---")
-        lines.append(f"Problems: {'; '.join(r['findings'][:2])}")
-        lines.append(f"Contact: {r['email'] or r['phone'] or r['website']}")
-        lines.append(f"\n{d['message'][:800]}")
-    tg_send("\n".join(lines))
-    print(f"Drafts saved -> {out} and sent to Telegram for review.")
+        pend[did] = {
+            "meta": f"email target={r.get('email') or r.get('phone') or ''}",
+            "body": d["message"],
+            "chat": CHAT,
+            "to": r.get("email") or "",
+            "lead": {"name": r.get("name"), "category": r.get("category"),
+                     "website": r.get("website"), "address": r.get("address")},
+        }
+        dids.append(did)
+    pend_path.write_text(json.dumps(pend))
+    # send each draft to Telegram WITH approve/reject buttons
+    for i, d in enumerate(drafts):
+        r = d["lead"]
+        did = dids[i]
+        kb = json.dumps({"inline_keyboard": [[
+            {"text": "✅ Approve", "callback_data": f"ap:{did}"},
+            {"text": "❌ Reject", "callback_data": f"rj:{did}"}]]})
+        data = urllib.parse.urlencode({
+            "chat_id": CHAT,
+            "text": (f"📋 DRAFT #{i+1} — {r['name']} ({r.get('category','')})\n"
+                     f"{r.get('address','')}\n"
+                     f"Problems: {'; '.join(r.get('findings',[])[:2]) or 'no website'}\n"
+                     f"To: {r.get('email') or r.get('phone') or r.get('website','')}\n\n"
+                     f"{d['message'][:1500]}\n\nApprove = queues for email send."),
+            "reply_markup": kb}).encode()
+        try:
+            urllib.request.urlopen(urllib.request.Request(
+                TG + "/sendMessage", data=data, headers=UA), timeout=30)
+            time.sleep(0.4)
+        except Exception as e:
+            print("tg send fail:", e)
+    print(f"Drafts saved -> {out}; {len(drafts)} approval cards sent to Telegram.")
 
 if __name__ == "__main__":
     main(int(sys.argv[1]) if len(sys.argv) > 1 else 10)
