@@ -24,8 +24,8 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET") return new Response("Sunny online");
 
-    // webhook secret check — Telegram sends it as a header, not query param
-    if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.WEBHOOK_SECRET)
+    // webhook secret check (Telegram sends ?secret_token=)
+    if (url.searchParams.get("secret_token") !== env.WEBHOOK_SECRET)
       return new Response("forbidden", { status: 403 });
 
     const upd = await request.json();
@@ -81,7 +81,7 @@ async function handle(upd, env) {
     const status = kind === "ap" ? "APPROVED — queued to send" : kind === "rj" ? "REJECTED" : "needs edit — reply with new text";
     await tg(env, "editMessageText", {
       chat_id: chat, message_id: msg,
-      text: `${kind === "ap" ? "✅" : kind === "rj" ? "❌" : "✏️"} ${status}\n\n${kv.body}`,
+      text: (`${kind === "ap" ? "✅" : kind === "rj" ? "❌" : "✏️"} ${status}\n\n${kv.body}`).slice(0, 4000),
     });
     await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: status });
     if (kind === "ap") {
@@ -147,11 +147,11 @@ async function handle(upd, env) {
   while ((m = draftRe.exec(reply)) !== null) drafts.push({ meta: m[1].trim(), body: m[2].trim() });
   clean = reply.replace(draftRe, "").trim();
   for (const d of drafts) {
-    const did = `${Date.now()}_${i++}`;
+    const did = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     await env.KV.put("draft:" + did, JSON.stringify({ ...d, chat }));
     await tg(env, "sendMessage", {
       chat_id: chat,
-      text: `📋 DRAFT (${d.meta})\n\n${d.body}\n\nApprove to queue for sending.`,
+      text: `📋 DRAFT (${d.meta})\n\n${d.body}\n\nApprove to queue for sending.`.slice(0, 4000),
       reply_markup: { inline_keyboard: [[
         { text: "✅ Approve", callback_data: `ap:${did}` },
         { text: "✏️ Edit", callback_data: `ed:${did}` },
@@ -159,5 +159,5 @@ async function handle(upd, env) {
       ]]},
     });
   }
-  if (clean) await tg(env, "sendMessage", { chat_id: chat, text: clean });
+  if (clean) await tg(env, "sendMessage", { chat_id: chat, text: clean.slice(0, 4000) });
 }

@@ -76,7 +76,10 @@ def scrape(place, categories):
             name = t.get("name") or t.get("brand")
             if not name:
                 continue
-            key = name.lower()
+            addr_pre = " ".join(filter(None, [
+                t.get("addr:housenumber", ""), t.get("addr:street", "")]))
+            key = (name.lower() + "|" + addr_pre.lower()
+                   + "|" + cat)  # same name at different addresses = different leads
             if key in seen:
                 continue
             seen.add(key)

@@ -1,0 +1,38 @@
+name: Follow-up Bumps
+
+on:
+  schedule:
+    - cron: "0 5 * * *"   # daily — finds emails sent >48h ago, no reply
+  workflow_dispatch: {}
+
+concurrency:
+  group: follow-up
+  cancel-in-progress: false
+
+jobs:
+  followup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Draft follow-ups for unreplied outreach
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+        run: python agents/follow_up.py
+      - name: Persist state
+        run: |
+          git config user.name "sunny-bot"
+          git config user.email "bot@shunya.local"
+          git add state/ || true
+          if ! git diff --cached --quiet; then
+            git commit -m "follow-up state" || true
+            git push || true
+          fi

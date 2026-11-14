@@ -45,22 +45,32 @@ def main():
         for did, item in json.loads(pend_path.read_text()).items():
             kv_put(f"draft:{did}", item)
             n += 1
-    # 2) auto-approved -> outbox array
+    # 2) auto-approved -> outbox array (CONSUME entries once pushed,
+    #    otherwise they'd re-queue forever after KV prune)
     auto_path = STATE / "auto_outbox.json"
     added = 0
     if auto_path.exists():
         autos = json.loads(auto_path.read_text())
         outbox = kv_get("outbox") or []
         existing = {(d.get("to"), d.get("body", "")[:80]) for d in outbox}
+        leftover = []
+        changed = False
         for a in autos:
             sig = (a.get("to"), a.get("body", "")[:80])
             if sig in existing:
+                changed = True   # already queued/sent — drop local copy
                 continue
-            outbox.append(a)
-            existing.add(sig)
-            added += 1
-        if added:
+            try:
+                outbox.append(a)
+                existing.add(sig)
+                added += 1
+                changed = True
+            except Exception:
+                leftover.append(a)
+        if added or changed:
             kv_put("outbox", outbox)
+        if changed:
+            auto_path.write_text(json.dumps(leftover))
     print(f"pushed {n} manual drafts, auto-queued {added} to outbox")
 
 if __name__ == "__main__":

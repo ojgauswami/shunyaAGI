@@ -110,8 +110,12 @@ def main(max_leads=10):
                   f"Write the first-touch email.")
         try:
             msg = groq(prompt)
+            if msg.startswith("[draft failed"):
+                print(f"  skipped (draft failed): {r['name']}")
+                continue
         except Exception as e:
-            msg = f"[draft failed: {e}]"
+            print(f"  skipped (draft error): {r['name']} {e}")
+            continue
         drafts.append({"lead": r, "message": msg})
         print(f"  drafted: {r['name']}")
         time.sleep(0.5)
@@ -130,6 +134,15 @@ def main(max_leads=10):
 
     pend_path = state_dir / "drafts.json"
     pend = json.loads(pend_path.read_text()) if pend_path.exists() else {}
+    # prune pending drafts older than 7 days (never actioned)
+    # did format: pipe_<epoch>_<i> — parse epoch from key
+    cutoff = time.time() - 7 * 86400
+    def _age(k):
+        try:
+            return int(str(k).split("_")[1])
+        except Exception:
+            return time.time()
+    pend = {k: v for k, v in pend.items() if _age(k) > cutoff} if pend else {}
     auto_path = state_dir / "auto_outbox.json"
     auto_out = json.loads(auto_path.read_text()) if auto_path.exists() else []
     mc_path = state_dir / "manual_channels.json"

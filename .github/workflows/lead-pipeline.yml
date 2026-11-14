@@ -34,11 +34,11 @@ jobs:
           python agents/osm_scraper.py "$CITY" "$CATS"
           echo "$CITY" > state/.campaign_city
 
-      - name: Audit websites & score leads
+      - name: Audit websites & score leads (current city only)
         run: |
-          for f in leads/osm_*.csv; do
-            python agents/research_lead.py "$f"
-          done
+          LATEST=$(ls -t leads/osm_*.csv | head -1)
+          echo "Auditing: $LATEST"
+          python agents/research_lead.py "$LATEST"
 
       - name: Draft outreach & notify Telegram
         env:

@@ -76,8 +76,10 @@ def send_window_ok(tz_name):
     h, wd = local.hour, local.weekday()  # wd: Mon=0 .. Sun=6
     region = tz_name.split("/")[0]
     if region == "Asia" and "Dubai" in tz_name:
-        # Gulf: Sat-Thu 9-19; Fri only 9-13 (half day)
-        if wd == 4:  # Friday
+        # UAE: weekend is Sat-Sun; Friday is a half workday (9-13)
+        if wd in (5, 6):    # Sat, Sun
+            return False
+        if wd == 4:         # Friday
             return 9 <= h < 13
         return 9 <= h < 19
     # US/Canada/UK/EU: daily 9:00-19:00 local (B2B owners check mail 7 days)
@@ -116,15 +118,40 @@ def main():
         print("nothing to send"); return
     print(f"{len(pending)} approved drafts to send")
     sent = 0
+    recipients = set()
+    # persistent recipient list for reply_monitor (outbox prunes at 7d)
+    st_r, raw_r = kv("GET", "recipients")
+    if st_r == 200 and raw_r:
+        recipients = set(json.loads(raw_r))
+
+    def save():
+        # write back after EVERY send — timeout/crash can't cause re-sends
+        cutoff = time.time() - 7 * 86400
+        keep = [d for d in outbox
+                if not d.get("dead")
+                and (not d.get("sent") or d.get("sent_at", 0) > cutoff)]
+        kv("PUT", "outbox", json.dumps(keep).encode())
+
     with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as s:
         s.starttls(); s.login(GMAIL_USER, GMAIL_PASS)
         for d in pending:
             to = d.get("to") or ""
             if not to:
-                m = re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", json.dumps(d))
-                to = m.group(0) if m else ""
+                m = re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", d.get("meta", ""))
+                if m:
+                    to = m.group(0)
             if not to:
-                d["sent"] = True; d["error"] = "no email"; continue
+                m = re.search(r"target=([\w.+-]+@[\w-]+\.[\w.]+)",
+                              d.get("meta", ""))
+                if m:
+                    to = m.group(1)
+            if not to:
+                # never mark "sent" — flag dead so it's visible, not lost
+                d["dead"] = True
+                d["error"] = "no email address"
+                print(" DEAD (no email) ->", str(d.get("lead", {}).get("name")))
+                save()
+                continue
             # timing gate: only send inside prospect's local daytime window
             tz_name = lead_tz(d.get("lead") or {})
             if not send_window_ok(tz_name):
@@ -143,16 +170,18 @@ def main():
             try:
                 s.send_message(msg)
                 d["sent"] = True; d["sent_at"] = time.time()
+                recipients.add(to.lower())
                 sent += 1
                 print(" sent ->", to)
+                save()          # persist immediately — no duplicate risk
                 time.sleep(20)
             except Exception as e:
                 d["error"] = str(e); print(" FAIL", to, e)
-    # prune: drop items sent more than 7 days ago (keeps KV small)
-    cutoff = time.time() - 7 * 86400
-    outbox = [d for d in outbox
-              if not d.get("sent") or d.get("sent_at", 0) > cutoff]
-    kv("PUT", "outbox", json.dumps(outbox).encode())
+                save()
+    # save recipient list for reply_monitor
+    if recipients:
+        kv("PUT", "recipients", json.dumps(sorted(recipients)).encode())
+    save()
     print(f"done: {sent} sent")
 
 if __name__ == "__main__":
