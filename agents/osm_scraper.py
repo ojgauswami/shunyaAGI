@@ -1,0 +1,113 @@
+"""
+OSM/Overpass lead scraper — free, no API key, no download.
+Finds local businesses (name, phone, website, address) by city+category.
+Works worldwide incl. US/UK/EU. Output: leads/osm_<city>.csv
+
+Usage: python osm_scraper.py "Austin,TX" "dentist,lawyer,real_estate_agent"
+"""
+import csv, json, sys, time, urllib.request, urllib.parse
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LEADS = ROOT / "leads"; LEADS.mkdir(exist_ok=True)
+UA = {"User-Agent": "lead-research/1.0 (contact: boss)"}
+OVERPASS = ["https://overpass-api.de/api/interpreter",
+            "https://overpass.kumi.systems/api/interpreter",
+            "https://overpass.private.coffee/api/interpreter",
+            "https://overpass.osm.ch/api/interpreter"]
+
+CATS = {
+    "dentist": 'nwr["amenity"="dentist"]',
+    "doctor": 'nwr["amenity"="doctors"]',
+    "clinic": 'nwr["amenity"="clinic"]',
+    "lawyer": 'nwr["office"="lawyer"]',
+    "real_estate": 'nwr["office"="estate_agent"]',
+    "salon": 'nwr["shop"="hairdresser"]',
+    "gym": 'nwr["leisure"="fitness_centre"]',
+    "restaurant": 'nwr["amenity"="restaurant"]',
+    "cafe": 'nwr["amenity"="cafe"]',
+    "hotel": 'nwr["tourism"="hotel"]',
+    "pharmacy": 'nwr["amenity"="pharmacy"]',
+    "veterinary": 'nwr["amenity"="veterinary"]',
+    "car_repair": 'nwr["shop"="car_repair"]',
+    "accountant": 'nwr["office"="accountant"]',
+    "insurance": 'nwr["office"="insurance"]',
+    "chiropractor": 'nwr["healthcare"="chiropractor"]',
+}
+
+def nominatim(place):
+    q = urllib.parse.urlencode({"q": place, "format": "json", "limit": 1})
+    req = urllib.request.Request(f"https://nominatim.openstreetmap.org/search?{q}",
+                                 headers=UA)
+    d = json.loads(urllib.request.urlopen(req, timeout=30).read())
+    if not d:
+        raise SystemExit(f"Cannot find place: {place}")
+    return float(d[0]["lat"]), float(d[0]["lon"]), d[0].get("display_name", place)
+
+def overpass(query):
+    data = urllib.parse.urlencode({"data": query}).encode()
+    for ep in OVERPASS:
+        try:
+            req = urllib.request.Request(ep, data=data, headers=UA)
+            return json.loads(urllib.request.urlopen(req, timeout=90).read())
+        except Exception as e:
+            print(f"  overpass {ep} failed: {e}")
+    return {"elements": []}
+
+def scrape(place, categories):
+    lat, lon, disp = nominatim(place)
+    delta = 0.25  # ~25km box around center
+    s, n = lat - delta, lat + delta
+    w, e = lon - delta, lon + delta
+    print(f"Area: {disp}  bbox=({s:.3f},{w:.3f},{n:.3f},{e:.3f})")
+    seen = set(); rows = []
+    for cat in categories:
+        tag = CATS.get(cat)
+        if not tag:
+            print(f"  skip unknown category {cat}"); continue
+        q = (f'[out:json][timeout:60];('
+             f'{tag}({s},{w},{n},{e}););'
+             f'out center tags;')
+        print(f"  querying {cat} ...", end=" ", flush=True)
+        d = overpass(q)
+        n_new = 0
+        for el in d.get("elements", []):
+            t = el.get("tags", {})
+            name = t.get("name") or t.get("brand")
+            if not name:
+                continue
+            key = name.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            phone = t.get("phone") or t.get("contact:phone") or ""
+            site = t.get("website") or t.get("contact:website") or ""
+            email = t.get("email") or t.get("contact:email") or ""
+            addr = " ".join(filter(None, [
+                t.get("addr:housenumber", ""), t.get("addr:street", ""),
+                t.get("addr:city", ""), t.get("addr:state", ""),
+                t.get("addr:postcode", "")])).strip()
+            # keep only leads with SOME contact path
+            if not (site or phone or email):
+                continue
+            rows.append({"name": name, "phone": phone, "email": email,
+                         "website": site, "address": addr,
+                         "category": cat,
+                         "rating": "", "place_id": el.get("id", "")})
+            n_new += 1
+        print(f"{n_new} new")
+        time.sleep(3)  # be polite to overpass
+    safe = "".join(c if c.isalnum() else "_" for c in place)[:40]
+    out = LEADS / f"osm_{safe}.csv"
+    with out.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["name","phone","email","website",
+                                          "address","category","rating","place_id"])
+        w.writeheader(); w.writerows(rows)
+    print(f"Saved {len(rows)} leads -> {out}")
+
+if __name__ == "__main__":
+    place = sys.argv[1] if len(sys.argv) > 1 else "Austin, Texas, USA"
+    cats = (sys.argv[2].split(",") if len(sys.argv) > 2
+            else ["dentist","lawyer","real_estate","salon","gym",
+                  "accountant","chiropractor","veterinary"])
+    scrape(place, cats)
