@@ -1,5 +1,9 @@
 """
 Push pending outreach drafts into Cloudflare Worker KV.
+- state/drafts.json   -> KV draft:<did>  (manual approval cards)
+- state/auto_outbox.json -> appended into KV "outbox" (auto-approved,
+  no-website leads only — internal gates already passed)
+
 Run in GitHub Actions after draft_outreach.py.
 Env: CF_TOKEN, CF_ACCOUNT_ID, CF_KV_ID
 """
@@ -13,25 +17,51 @@ ACC = os.environ["CF_ACCOUNT_ID"]
 KV = os.environ["CF_KV_ID"]
 API = f"https://api.cloudflare.com/client/v4/accounts/{ACC}/storage/kv/namespaces/{KV}"
 
-def kv_put(key, obj):
-    body = json.dumps(obj).encode()
-    req = urllib.request.Request(
-        f"{API}/values/{urllib.parse.quote(key, safe='')}",
-        data=body, method="PUT",
+def kv_req(method, key, body=None):
+    url = f"{API}/values/{urllib.parse.quote(key, safe='')}"
+    req = urllib.request.Request(url, method=method, data=body,
         headers={"Authorization": f"Bearer {TOKEN}",
                  "Content-Type": "text/plain"})
-    urllib.request.urlopen(req, timeout=30)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return 404, b""
+        raise
+
+def kv_get(key):
+    st, raw = kv_req("GET", key)
+    return json.loads(raw) if st == 200 and raw else None
+
+def kv_put(key, obj):
+    kv_req("PUT", key, json.dumps(obj).encode())
 
 def main():
+    # 1) manual drafts -> draft:<did> keys
     pend_path = STATE / "drafts.json"
-    if not pend_path.exists():
-        print("no drafts state"); return
-    pend = json.loads(pend_path.read_text())
     n = 0
-    for did, item in pend.items():
-        kv_put(f"draft:{did}", item)
-        n += 1
-    print(f"pushed {n} drafts to worker KV")
+    if pend_path.exists():
+        for did, item in json.loads(pend_path.read_text()).items():
+            kv_put(f"draft:{did}", item)
+            n += 1
+    # 2) auto-approved -> outbox array
+    auto_path = STATE / "auto_outbox.json"
+    added = 0
+    if auto_path.exists():
+        autos = json.loads(auto_path.read_text())
+        outbox = kv_get("outbox") or []
+        existing = {(d.get("to"), d.get("body", "")[:80]) for d in outbox}
+        for a in autos:
+            sig = (a.get("to"), a.get("body", "")[:80])
+            if sig in existing:
+                continue
+            outbox.append(a)
+            existing.add(sig)
+            added += 1
+        if added:
+            kv_put("outbox", outbox)
+    print(f"pushed {n} manual drafts, auto-queued {added} to outbox")
 
 if __name__ == "__main__":
     main()

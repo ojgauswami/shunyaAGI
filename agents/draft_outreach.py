@@ -5,7 +5,7 @@ them to Telegram for boss approval.
 
 Usage: python draft_outreach.py [max_leads]
 """
-import json, sys, time, urllib.request, urllib.parse
+import json, re, sys, time, urllib.request, urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -113,46 +113,86 @@ def main(max_leads=10):
     out = LEADS / "drafts.json"
     out.write_text(json.dumps(drafts, indent=2, ensure_ascii=False),
                    encoding="utf-8")
-    # register in state/drafts.json so gh_bot approvals reach outbox
+
     state_dir = ROOT / "state"; state_dir.mkdir(exist_ok=True)
+    emailed_path = state_dir / "emailed.json"
+    emailed = set(json.loads(emailed_path.read_text())
+                  if emailed_path.exists() else [])
+    dnc_path = state_dir / "do_not_contact.json"
+    dnc = set(json.loads(dnc_path.read_text())
+              if dnc_path.exists() else [])
+
     pend_path = state_dir / "drafts.json"
     pend = json.loads(pend_path.read_text()) if pend_path.exists() else {}
-    dids = []
+    auto_path = state_dir / "auto_outbox.json"
+    auto_out = json.loads(auto_path.read_text()) if auto_path.exists() else []
+
+    auto_count = 0
+    manual_cards = []
     for i, d in enumerate(drafts):
-        did = f"pipe_{int(time.time())}_{i}"
         r = d["lead"]
-        pend[did] = {
-            "meta": f"email target={r.get('email') or r.get('phone') or ''}",
-            "body": d["message"],
-            "chat": CHAT,
-            "to": r.get("email") or "",
-            "lead": {"name": r.get("name"), "category": r.get("category"),
-                     "website": r.get("website"), "address": r.get("address")},
-        }
-        dids.append(did)
+        email = (r.get("email") or "").strip().lower()
+        has_site = bool(r.get("website"))
+        valid_email = bool(re.match(r"^[\w.+-]+@[\w-]+\.[\w.]+$", email))
+        already = email in emailed or email in dnc
+
+        # RULE: no website + valid email + not contacted -> AUTO queue
+        #       has website OR no email -> manual Telegram approval
+        is_auto = (not has_site) and valid_email and not already
+
+        if is_auto:
+            auto_out.append({
+                "to": email, "body": d["message"], "auto": True,
+                "lead": {"name": r.get("name"), "category": r.get("category"),
+                         "website": "", "address": r.get("address")},
+                "queued_at": time.time()})
+            emailed.add(email)
+            auto_count += 1
+            manual_cards.append((i, d, None))  # info only, no buttons
+        else:
+            did = f"pipe_{int(time.time())}_{i}"
+            pend[did] = {
+                "meta": f"email target={email or r.get('phone') or ''}",
+                "body": d["message"], "chat": CHAT,
+                "to": email,
+                "lead": {"name": r.get("name"), "category": r.get("category"),
+                         "website": r.get("website"), "address": r.get("address")},
+            }
+            manual_cards.append((i, d, did))
+
     pend_path.write_text(json.dumps(pend))
-    # send each draft to Telegram WITH approve/reject buttons
-    for i, d in enumerate(drafts):
+    auto_path.write_text(json.dumps(auto_out))
+    emailed_path.write_text(json.dumps(sorted(emailed)))
+
+    for i, d, did in manual_cards:
         r = d["lead"]
-        did = dids[i]
-        kb = json.dumps({"inline_keyboard": [[
-            {"text": "✅ Approve", "callback_data": f"ap:{did}"},
-            {"text": "❌ Reject", "callback_data": f"rj:{did}"}]]})
-        data = urllib.parse.urlencode({
-            "chat_id": CHAT,
-            "text": (f"📋 DRAFT #{i+1} — {r['name']} ({r.get('category','')})\n"
-                     f"{r.get('address','')}\n"
-                     f"Problems: {'; '.join(r.get('findings',[])[:2]) or 'no website'}\n"
-                     f"To: {r.get('email') or r.get('phone') or r.get('website','')}\n\n"
-                     f"{d['message'][:1500]}\n\nApprove = queues for email send."),
-            "reply_markup": kb}).encode()
+        email = (r.get("email") or "").strip()
+        if did:
+            kb = json.dumps({"inline_keyboard": [[
+                {"text": "✅ Approve", "callback_data": f"ap:{did}"},
+                {"text": "❌ Reject", "callback_data": f"rj:{did}"}]]})
+            footer = "Approve = queues for email send."
+        else:
+            kb = None
+            footer = "⚡ AUTO-QUEUED for sending (no-website lead)."
+        lines_txt = "\n".join([
+            f"DRAFT #{i+1} - {r['name']} ({r.get('category','')})",
+            str(r.get('address','')),
+            f"Site: {r.get('website') or 'NONE'}",
+            f"To: {email or r.get('phone') or r.get('facebook','')}",
+            "",
+            d['message'][:1500],
+            "",
+            footer])
+        data = {"chat_id": CHAT, "text": lines_txt}
+        if kb:
+            data["reply_markup"] = kb
         try:
             urllib.request.urlopen(urllib.request.Request(
-                TG + "/sendMessage", data=data, headers=UA), timeout=30)
+                TG + "/sendMessage",
+                data=urllib.parse.urlencode(data).encode(), headers=UA), timeout=30)
             time.sleep(0.4)
         except Exception as e:
             print("tg send fail:", e)
-    print(f"Drafts saved -> {out}; {len(drafts)} approval cards sent to Telegram.")
-
-if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else 10)
+    print(f"Done: {auto_count} auto-queued (no-website), "
+          f"{len(manual_cards)-auto_count} need your approval on Telegram.")

@@ -6,6 +6,62 @@ needed — pure cloud).
 Env: CF_TOKEN, CF_ACCOUNT_ID, CF_KV_ID, GMAIL_USER, GMAIL_APP_PASSWORD
 """
 import json, os, re, smtplib, time, urllib.request, urllib.parse
+from datetime import datetime
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:
+    ZoneInfo = None
+
+# city substring (lowercase) -> IANA timezone, for our scrape rotation
+CITY_TZ = {
+    "austin": "America/Chicago", "denver": "America/Denver",
+    "nashville": "America/Chicago", "tampa": "America/New_York",
+    "columbus": "America/New_York", "raleigh": "America/New_York",
+    "charlotte": "America/New_York", "portland": "America/Los_Angeles",
+    "phoenix": "America/Phoenix", "kansas city": "America/Chicago",
+    "london": "Europe/London", "manchester": "Europe/London",
+    "berlin": "Europe/Berlin", "amsterdam": "Europe/Amsterdam",
+    "dubai": "Asia/Dubai", "toronto": "America/Toronto",
+}
+# country fallback when city unknown
+COUNTRY_TZ = {
+    "united kingdom": "Europe/London", "uk": "Europe/London",
+    "germany": "Europe/Berlin", "netherlands": "Europe/Amsterdam",
+    "united arab emirates": "Asia/Dubai", "uae": "Asia/Dubai",
+    "canada": "America/Toronto",
+    "usa": "America/New_York", "united states": "America/New_York",
+}
+
+def lead_tz(lead):
+    text = " ".join(str(lead.get(k, "")) for k in
+                    ("address", "name", "website")).lower()
+    for city, tz in CITY_TZ.items():
+        if city in text:
+            return tz
+    for ctry, tz in COUNTRY_TZ.items():
+        if ctry in text:
+            return tz
+    return None
+
+def send_window_ok(tz_name):
+    """True if recipient-local time is inside a safe B2B email window."""
+    if not tz_name or ZoneInfo is None:
+        # unknown location: only send 14:00-21:00 UTC (broad daytime overlap)
+        h = datetime.utcnow().hour
+        return 14 <= h < 21
+    try:
+        local = datetime.now(ZoneInfo(tz_name))
+    except Exception:
+        return True
+    h, wd = local.hour, local.weekday()  # wd: Mon=0 .. Sun=6
+    region = tz_name.split("/")[0]
+    if region == "Asia" and "Dubai" in tz_name:
+        # Gulf: Sat-Thu 9-19; Fri only 9-13 (half day)
+        if wd == 4:  # Friday
+            return 9 <= h < 13
+        return 9 <= h < 19
+    # US/Canada/UK/EU: daily 9:00-19:00 local (B2B owners check mail 7 days)
+    return 9 <= h < 19
 
 TOKEN = os.environ.get("CF_TOKEN", "")
 ACC = os.environ.get("CF_ACCOUNT_ID", "")
@@ -49,6 +105,11 @@ def main():
                 to = m.group(0) if m else ""
             if not to:
                 d["sent"] = True; d["error"] = "no email"; continue
+            # timing gate: only send inside prospect's local daytime window
+            tz_name = lead_tz(d.get("lead") or {})
+            if not send_window_ok(tz_name):
+                print(f" deferred (local off-hours) -> {to}")
+                continue
             from email.message import EmailMessage
             msg = EmailMessage()
             msg["From"] = GMAIL_USER; msg["To"] = to
