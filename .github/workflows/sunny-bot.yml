@@ -1,0 +1,37 @@
+name: Sunny Bot (cloud mode)
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # every 15 min — replies within ~15 min
+  workflow_dispatch: {}
+
+concurrency:
+  group: sunny-bot
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # to persist bot state between runs
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Poll Telegram & reply
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: python3 bot/gh_bot.py
+
+      - name: Persist state
+        run: |
+          git config user.name "sunny-bot"
+          git config user.email "bot@shunya.local"
+          git add state/ || true
+          if ! git diff --cached --quiet; then
+            git commit -m "bot state update" || true
+            git push || true
+          fi
