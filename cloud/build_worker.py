@@ -7,7 +7,7 @@ parts = []
 soul = Path(r"D:\hermes\SOUL.md")
 if soul.exists():
     parts.append(soul.read_text(encoding="utf-8")[:3000])
-for f in ["icp.md", "outreach-timing.md", "sales-playbook.md"]:
+for f in ["icp.md", "outreach-timing.md", "sales-playbook.md", "system-map.md"]:
     fp = ROOT / "knowledge" / f
     if fp.exists():
         parts.append(f"--- {f} ---\n" + fp.read_text(encoding="utf-8")[:6000])
