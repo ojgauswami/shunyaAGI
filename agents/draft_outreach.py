@@ -62,15 +62,19 @@ Rules for both:
 - Sign as "Daniel" (Shunya Studio). Human founder tone, never salesy,
   never lie, no fake familiarity.
 
-ANTI-SPAM / ANTI-AI-DTECTION (critical — email must land in inbox):
+ANTI-SPAM / ANTI-AI-DETECTION (critical - inbox + must read 100% human):
 - NEVER include links, URLs, or email addresses other than sign-off.
 - NEVER use: "free", "guarantee", "act now", "limited time", "cheap",
-  ALL CAPS words, multiple exclamation marks, emoji in subject.
-- Vary openings and sentence rhythm per lead — avoid template feel.
-- Write like a busy founder texting: short sentences, natural imperfections.
+  ALL CAPS words, multiple exclamation marks, emoji anywhere.
+- NO markdown: no asterisks, no bullets, no bold, no dashes as list
+  markers. Plain sentences only - like a real person typed it.
+- Vary openings and sentence rhythm per lead - avoid template feel.
+- Sound like a busy founder writing personally: short natural sentences,
+  contractions ok (I'm, don't, you're), zero sales jargon.
 - Subject line: plain and specific, e.g. "Question about {business} website"
-  — never clickbait, never their name + "opportunity".
-- No attachments, no HTML, no images. Plain text only."""
+  - never clickbait, never "opportunity", never their name + promo.
+- No attachments, no HTML, no images. Plain text only.
+- Read it back mentally: if it looks templated or AI-written, rewrite."""
 
 def main(max_leads=10):
     files = sorted(LEADS.glob("enriched/*.jsonl"))
@@ -85,9 +89,9 @@ def main(max_leads=10):
                            or r.get("facebook") or r.get("instagram"))
             if r.get("score", 0) >= 4 and has_contact:
                 hot.append(r)
-    hot.sort(key=lambda x: -x["score"])
+    hot.sort(key=lambda x: (0 if not x.get("website") else 1, -x["score"]))
     hot = hot[:max_leads]
-    print(f"{len(hot)} hot leads -> drafting...")
+    print(f"{len(hot)} hot leads -> drafting (no-website first)...")
     drafts = []
     for r in hot:
         pitch = ("NO WEBSITE — pitch type B" if not r.get("website")
