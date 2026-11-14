@@ -23,6 +23,22 @@ CITY_TZ = {
     "berlin": "Europe/Berlin", "amsterdam": "Europe/Amsterdam",
     "dubai": "Asia/Dubai", "toronto": "America/Toronto",
 }
+# US state -> timezone (name or postal abbr), for leads outside our cities
+US_STATE_TZ = {
+    "texas": "America/Chicago", "tn": "America/Chicago", "tx": "America/Chicago",
+    "missouri": "America/Chicago", "mo": "America/Chicago",
+    "illinois": "America/Chicago", "il": "America/Chicago",
+    "colorado": "America/Denver", "co": "America/Denver",
+    "arizona": "America/Phoenix", "az": "America/Phoenix",
+    "california": "America/Los_Angeles", "ca": "America/Los_Angeles",
+    "oregon": "America/Los_Angeles", "or": "America/Los_Angeles",
+    "washington": "America/Los_Angeles", "wa": "America/Los_Angeles",
+    "florida": "America/New_York", "fl": "America/New_York",
+    "ohio": "America/New_York", "oh": "America/New_York",
+    "north carolina": "America/New_York", "nc": "America/New_York",
+    "new york": "America/New_York", "ny": "America/New_York",
+    "boston": "America/New_York", "massachusetts": "America/New_York",
+}
 # country fallback when city unknown
 COUNTRY_TZ = {
     "united kingdom": "Europe/London", "uk": "Europe/London",
@@ -37,6 +53,10 @@ def lead_tz(lead):
                     ("address", "name", "website")).lower()
     for city, tz in CITY_TZ.items():
         if city in text:
+            return tz
+    # US state match — word-boundary so "in"/"or" don't false-positive
+    for st, tz in US_STATE_TZ.items():
+        if re.search(rf"\b{re.escape(st)}\b", text):
             return tz
     for ctry, tz in COUNTRY_TZ.items():
         if ctry in text:
@@ -128,6 +148,10 @@ def main():
                 time.sleep(20)
             except Exception as e:
                 d["error"] = str(e); print(" FAIL", to, e)
+    # prune: drop items sent more than 7 days ago (keeps KV small)
+    cutoff = time.time() - 7 * 86400
+    outbox = [d for d in outbox
+              if not d.get("sent") or d.get("sent_at", 0) > cutoff]
     kv("PUT", "outbox", json.dumps(outbox).encode())
     print(f"done: {sent} sent")
 

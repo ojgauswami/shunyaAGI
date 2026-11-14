@@ -18,9 +18,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Scrape leads (rotating US cities)
-        env:
-          DAY: ${{ github.run_number }}
+      - name: Scrape leads (campaign city — sequential, not random)
         run: |
           CITIES=("Austin, Texas, USA" "Denver, Colorado, USA" "Nashville, Tennessee, USA" \
                   "Tampa, Florida, USA" "Columbus, Ohio, USA" "Raleigh, North Carolina, USA" \
@@ -29,10 +27,12 @@ jobs:
                   "London, United Kingdom" "Manchester, United Kingdom" \
                   "Berlin, Germany" "Amsterdam, Netherlands" \
                   "Dubai, United Arab Emirates" "Toronto, Canada")
-          CITY="${CITIES[$((DAY % ${#CITIES[@]}))]}"
+          IDX=$(python -c "import json;print(json.load(open('state/campaign.json')).get('index',0))" 2>/dev/null || echo 0)
+          CITY="${CITIES[$((IDX % ${#CITIES[@]}))]}"
           CATS="dentist,lawyer,accountant,chiropractor,veterinary,salon,gym,restaurant,car_repair,pharmacy"
-          echo "Today: $CITY"
+          echo "Campaign city #$IDX: $CITY"
           python agents/osm_scraper.py "$CITY" "$CATS"
+          echo "$CITY" > state/.campaign_city
 
       - name: Audit websites & score leads
         run: |
@@ -54,8 +54,39 @@ jobs:
           CF_KV_ID: ${{ secrets.CF_KV_ID }}
         run: python cloud/push_drafts.py
 
-      - name: Persist bot state (draft approvals)
+      - name: Persist bot state (draft approvals + campaign progress)
         run: |
+          python - <<'EOF'
+          import json, time
+          from pathlib import Path
+          st = Path("state"); st.mkdir(exist_ok=True)
+          camp_p = st / "campaign.json"
+          camp = json.loads(camp_p.read_text()) if camp_p.exists() else {"index": 0}
+          city_f = st / ".campaign_city"
+          city = city_f.read_text().strip() if city_f.exists() else "?"
+          enriched = list(Path("leads/enriched").glob("*.jsonl"))
+          n_leads = hot = 0
+          for fp in enriched:
+              for line in fp.open(encoding="utf-8"):
+                  n_leads += 1
+                  try:
+                      if json.loads(line).get("score", 0) >= 4:
+                          hot += 1
+                  except Exception:
+                      pass
+          stats_p = st / "city_stats.json"
+          stats = json.loads(stats_p.read_text()) if stats_p.exists() else {}
+          prev = stats.get(city, {})
+          stats[city] = {"runs": prev.get("runs", 0) + 1,
+                         "last_leads": n_leads, "last_hot": hot,
+                         "total_hot": prev.get("total_hot", 0) + hot,
+                         "last_run": time.strftime("%Y-%m-%d")}
+          stats_p.write_text(json.dumps(stats, indent=2))
+          if n_leads:  # only advance city if scrape actually produced leads
+              camp["index"] = (camp.get("index", 0) + 1) % 16
+          camp_p.write_text(json.dumps(camp))
+          print(f"campaign -> next index {camp['index']}; {city}: {n_leads} leads, {hot} hot")
+          EOF
           git config user.name "sunny-bot"
           git config user.email "bot@shunya.local"
           git add state/ || true

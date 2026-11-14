@@ -91,6 +91,12 @@ def main(max_leads=10):
                 hot.append(r)
     hot.sort(key=lambda x: (0 if not x.get("website") else 1, -x["score"]))
     hot = hot[:max_leads]
+    # skip leads already drafted in previous runs (save Groq calls too)
+    dp = ROOT / "state" / "drafted.json"
+    done = set(json.loads(dp.read_text()) if dp.exists() else [])
+    hot = [r for r in hot
+           if f"{(r.get('name') or '').lower()}|{r.get('address','')}"
+           not in done]
     print(f"{len(hot)} hot leads -> drafting (no-website first)...")
     drafts = []
     for r in hot:
@@ -128,11 +134,21 @@ def main(max_leads=10):
     auto_out = json.loads(auto_path.read_text()) if auto_path.exists() else []
     mc_path = state_dir / "manual_channels.json"
     mc_done = set(json.loads(mc_path.read_text()) if mc_path.exists() else [])
+    drafted_path = state_dir / "drafted.json"
+    drafted = set(json.loads(drafted_path.read_text())
+                  if drafted_path.exists() else [])
+
+    # prune auto_outbox — keep only recent entries (max 200)
+    auto_out = auto_out[-200:]
 
     auto_count = 0
     manual_cards = []
     for i, d in enumerate(drafts):
         r = d["lead"]
+        dkey = f"{(r.get('name') or '').lower()}|{r.get('address','')}"
+        if dkey in drafted:
+            continue  # already drafted in a previous run
+        drafted.add(dkey)
         email = (r.get("email") or "").strip().lower()
         has_site = bool(r.get("website")) and not r.get("social_only")
         valid_email = bool(re.match(r"^[\w.+-]+@[\w-]+\.[\w.]+$", email))
@@ -177,6 +193,7 @@ def main(max_leads=10):
     auto_path.write_text(json.dumps(auto_out))
     emailed_path.write_text(json.dumps(sorted(emailed)))
     mc_path.write_text(json.dumps(sorted(mc_done)))
+    drafted_path.write_text(json.dumps(sorted(drafted)))
 
     for i, d, did, channel in manual_cards:
         r = d["lead"]
