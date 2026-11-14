@@ -126,13 +126,15 @@ def main(max_leads=10):
     pend = json.loads(pend_path.read_text()) if pend_path.exists() else {}
     auto_path = state_dir / "auto_outbox.json"
     auto_out = json.loads(auto_path.read_text()) if auto_path.exists() else []
+    mc_path = state_dir / "manual_channels.json"
+    mc_done = set(json.loads(mc_path.read_text()) if mc_path.exists() else [])
 
     auto_count = 0
     manual_cards = []
     for i, d in enumerate(drafts):
         r = d["lead"]
         email = (r.get("email") or "").strip().lower()
-        has_site = bool(r.get("website"))
+        has_site = bool(r.get("website")) and not r.get("social_only")
         valid_email = bool(re.match(r"^[\w.+-]+@[\w-]+\.[\w.]+$", email))
         already = email in emailed or email in dnc
 
@@ -148,23 +150,35 @@ def main(max_leads=10):
                 "queued_at": time.time()})
             emailed.add(email)
             auto_count += 1
-            manual_cards.append((i, d, None))  # info only, no buttons
-        else:
+            manual_cards.append((i, d, None, None))  # info only
+        elif valid_email:
+            # has a real website -> boss approval required
             did = f"pipe_{int(time.time())}_{i}"
             pend[did] = {
-                "meta": f"email target={email or r.get('phone') or ''}",
+                "meta": f"email target={email}",
                 "body": d["message"], "chat": CHAT,
                 "to": email,
                 "lead": {"name": r.get("name"), "category": r.get("category"),
                          "website": r.get("website"), "address": r.get("address")},
             }
-            manual_cards.append((i, d, did))
+            manual_cards.append((i, d, did, None))
+        else:
+            # no email — pick best reachable channel, boss sends manually
+            channel = ("WhatsApp " + r["phone"] if r.get("phone") else
+                       "Messenger " + r["facebook"] if r.get("facebook") else
+                       "Instagram DM " + r["instagram"] if r.get("instagram")
+                       else None)
+            key = f"{r.get('name')}|{r.get('address')}"
+            if channel and key not in mc_done:
+                mc_done.add(key)
+                manual_cards.append((i, d, None, channel))
 
     pend_path.write_text(json.dumps(pend))
     auto_path.write_text(json.dumps(auto_out))
     emailed_path.write_text(json.dumps(sorted(emailed)))
+    mc_path.write_text(json.dumps(sorted(mc_done)))
 
-    for i, d, did in manual_cards:
+    for i, d, did, channel in manual_cards:
         r = d["lead"]
         email = (r.get("email") or "").strip()
         if did:
@@ -172,9 +186,13 @@ def main(max_leads=10):
                 {"text": "✅ Approve", "callback_data": f"ap:{did}"},
                 {"text": "❌ Reject", "callback_data": f"rj:{did}"}]]})
             footer = "Approve = queues for email send."
+        elif channel:
+            kb = None
+            footer = (f"NO EMAIL FOUND - send via {channel} manually. "
+                      "Message below is ready to paste.")
         else:
             kb = None
-            footer = "⚡ AUTO-QUEUED for sending (no-website lead)."
+            footer = "AUTO-QUEUED for sending (no-website lead)."
         lines_txt = "\n".join([
             f"DRAFT #{i+1} - {r['name']} ({r.get('category','')})",
             str(r.get('address','')),
@@ -194,5 +212,7 @@ def main(max_leads=10):
             time.sleep(0.4)
         except Exception as e:
             print("tg send fail:", e)
-    print(f"Done: {auto_count} auto-queued (no-website), "
-          f"{len(manual_cards)-auto_count} need your approval on Telegram.")
+    n_appr = sum(1 for c in manual_cards if c[2])
+    n_chan = sum(1 for c in manual_cards if c[3])
+    print(f"Done: {auto_count} auto-queued | {n_appr} await approval "
+          f"| {n_chan} manual-channel drafts sent to Telegram.")

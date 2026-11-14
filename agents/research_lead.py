@@ -32,6 +32,13 @@ def audit_site(website):
         return {"website": "", "score": 5, "findings": ["NO WEBSITE"],
                 "pitch_hook": "no website — invisible on Google search"}
     url = website if website.startswith("http") else "https://" + website
+    # a social-page URL is NOT a real website — they're invisible on Google
+    if re.search(r"facebook\.com|instagram\.com|linktr\.ee|wa\.me|tiktok\.com",
+                 url.lower()):
+        return {"website": "", "score": 5,
+                "findings": ["no real website — only a social media page"],
+                "pitch_hook": "invisible on Google — only a social page",
+                "social_only": True}
     status, html, final = fetch(url)
     if status == 0:
         findings.append("site unreachable/slow")
@@ -92,6 +99,7 @@ def main(csv_path):
                 "rating": r.get("rating", ""), "category": r.get("category", ""),
                 "score": audit.get("score", 0), "findings": audit.get("findings", []),
                 "pitch_hook": audit.get("pitch_hook", ""), "ads_running": audit.get("ads_running", False),
+                "social_only": audit.get("social_only", False),
             }
             results.append(rec)
             if (i + 1) % 20 == 0:
