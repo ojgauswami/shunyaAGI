@@ -3,3 +3,4 @@ leads/
 knowledge/private/
 *.local
 __pycache__/
+tools/*.exe
