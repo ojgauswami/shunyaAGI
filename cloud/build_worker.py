@@ -1,0 +1,185 @@
+"""Build worker.js — Cloudflare Worker Telegram bot with embedded knowledge."""
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+parts = []
+soul = Path(r"D:\hermes\SOUL.md")
+if soul.exists():
+    parts.append(soul.read_text(encoding="utf-8")[:3000])
+for f in ["icp.md", "outreach-timing.md", "sales-playbook.md"]:
+    fp = ROOT / "knowledge" / f
+    if fp.exists():
+        parts.append(f"--- {f} ---\n" + fp.read_text(encoding="utf-8")[:6000])
+knowledge = "\n\n".join(parts)
+
+worker = r'''
+// Shunya AGI — always-on Telegram bot (Cloudflare Worker, free tier)
+// Secrets (set in Cloudflare dashboard -> Settings -> Variables):
+//   TG_TOKEN, GROQ_KEY, ALLOWED_ID, WEBHOOK_SECRET
+
+const KNOWLEDGE = __KNOWLEDGE__;
+
+const SYSTEM = `You are Sunny, main AI agent for a web/app studio in Ahmedabad,
+India. You talk to your boss on Telegram. TARGET CLIENTS: US/UK/EU businesses
+paying USD/EUR — websites that need rescue ($197 pilot).
+
+STYLE: text like a real person — short, 1-3 lines, no walls of text, no
+"As an AI", no emoji spam. Hinglish ok if boss uses it.
+
+APPROVAL GATE (critical): for any message meant for a client/prospect, wrap it
+EXACTLY: [DRAFT channel=whatsapp|email|dm target=<who>]\n<message>\n[/DRAFT]
+Then ask boss to approve. Never claim you sent anything — you only draft.
+
+KNOWLEDGE BASE:
+` + KNOWLEDGE;
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (request.method === "GET") return new Response("Sunny online");
+
+    // webhook secret check (Telegram sends ?secret_token=)
+    if (url.searchParams.get("secret_token") !== env.WEBHOOK_SECRET)
+      return new Response("forbidden", { status: 403 });
+
+    const upd = await request.json();
+    ctx.waitUntil(handle(upd, env));
+    return new Response("ok");
+  }
+};
+
+async function tg(env, method, body) {
+  const r = await fetch(`https://api.telegram.org/bot${env.TG_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return r.json();
+}
+
+async function groq(env, messages) {
+  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${env.GROQ_KEY}`,
+      "Content-Type": "application/json",
+      "User-Agent": "Mozilla/5.0",
+    },
+    body: JSON.stringify({
+      model: "openai/gpt-oss-120b",
+      messages,
+      temperature: 0.7,
+      max_tokens: 3000,
+      reasoning_effort: "low",
+    }),
+  });
+  const d = await r.json();
+  return d.choices?.[0]?.message?.content || "(empty reply)";
+}
+
+async function handle(upd, env) {
+  const allowed = env.ALLOWED_ID;
+
+  // inline button callbacks (approve/reject drafts)
+  if (upd.callback_query) {
+    const cb = upd.callback_query;
+    if (String(cb.from.id) !== allowed) {
+      await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "Not authorized" });
+      return;
+    }
+    const [kind, did] = (cb.data || "").split(":");
+    const chat = cb.message.chat.id;
+    const msg = cb.message.message_id;
+    const kv = await env.KV.get("draft:" + did, "json");
+    if (!kv) { await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "Expired" }); return; }
+    const status = kind === "ap" ? "APPROVED — queued to send" : kind === "rj" ? "REJECTED" : "needs edit — reply with new text";
+    await tg(env, "editMessageText", {
+      chat_id: chat, message_id: msg,
+      text: `${kind === "ap" ? "✅" : kind === "rj" ? "❌" : "✏️"} ${status}\n\n${kv.body}`,
+    });
+    await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: status });
+    if (kind === "ap") {
+      // queue approved draft — picked up by sender job
+      const q = (await env.KV.get("outbox", "json")) || [];
+      q.push({ ...kv, approved_at: Date.now() });
+      await env.KV.put("outbox", JSON.stringify(q));
+    }
+    return;
+  }
+
+  const msg = upd.message;
+  if (!msg || !msg.text) return;
+  const chat = msg.chat.id;
+  const uid = String(msg.from?.id || "");
+  if (uid !== allowed) {
+    await tg(env, "sendMessage", { chat_id: chat, text: "Not authorized." });
+    return;
+  }
+  const text = msg.text.trim();
+
+  if (text.startsWith("/start")) {
+    await tg(env, "sendMessage", { chat_id: chat, text:
+      "Hey — Sunny here.\n\nI can chat, plan, research leads and draft outreach. " +
+      "Everything client-facing waits for your ✅ approval.\n\nCommands: /status /memory /remember <note>" });
+    return;
+  }
+  if (text.startsWith("/status")) {
+    await tg(env, "sendMessage", { chat_id: chat, text: "Online ✅ — Cloudflare Worker, Groq brain, always on." });
+    return;
+  }
+  if (text.startsWith("/remember")) {
+    const note = text.slice(9).trim();
+    const mem = (await env.KV.get("memory", "text")) || "";
+    await env.KV.put("memory", mem + `\n- ${new Date().toISOString()} ${note}`);
+    await tg(env, "sendMessage", { chat_id: chat, text: "Noted ✅" });
+    return;
+  }
+  if (text.startsWith("/memory")) {
+    const mem = (await env.KV.get("memory", "text")) || "(empty)";
+    await tg(env, "sendMessage", { chat_id: chat, text: mem.slice(-3000) || "(empty)" });
+    return;
+  }
+
+  // conversation memory in KV (last 20 msgs)
+  const hist = (await env.KV.get("hist:" + chat, "json")) || [];
+  hist.push({ role: "user", content: text });
+  const mem = (await env.KV.get("memory", "text")) || "";
+  const sys = SYSTEM + "\n\nMEMORY:\n" + mem.slice(-3000);
+  const msgs = [{ role: "system", content: sys }, ...hist.slice(-20)];
+
+  await tg(env, "sendChatAction", { chat_id: chat, action: "typing" });
+  let reply;
+  try { reply = await groq(env, msgs); }
+  catch (e) { reply = "Brain error: " + e.message; }
+  hist.push({ role: "assistant", content: reply });
+  await env.KV.put("hist:" + chat, JSON.stringify(hist.slice(-30)));
+
+  // extract [DRAFT] blocks -> inline keyboard approvals
+  const draftRe = /\[DRAFT\s+([^\]]*)\]([\s\S]*?)\[\/DRAFT\]/g;
+  let clean = reply, m, i = 0;
+  const drafts = [];
+  while ((m = draftRe.exec(reply)) !== null) drafts.push({ meta: m[1].trim(), body: m[2].trim() });
+  clean = reply.replace(draftRe, "").trim();
+  for (const d of drafts) {
+    const did = `${Date.now()}_${i++}`;
+    await env.KV.put("draft:" + did, JSON.stringify({ ...d, chat }));
+    await tg(env, "sendMessage", {
+      chat_id: chat,
+      text: `📋 DRAFT (${d.meta})\n\n${d.body}\n\nApprove to queue for sending.`,
+      reply_markup: { inline_keyboard: [[
+        { text: "✅ Approve", callback_data: `ap:${did}` },
+        { text: "✏️ Edit", callback_data: `ed:${did}` },
+        { text: "❌ Reject", callback_data: `rj:${did}` },
+      ]]},
+    });
+  }
+  if (clean) await tg(env, "sendMessage", { chat_id: chat, text: clean });
+}
+'''
+
+worker = worker.replace("__KNOWLEDGE__", json.dumps(knowledge))
+out = ROOT / "cloud" / "worker.js"
+out.parent.mkdir(exist_ok=True)
+out.write_text(worker, encoding="utf-8")
+print("worker.js written:", out, len(worker), "bytes")
