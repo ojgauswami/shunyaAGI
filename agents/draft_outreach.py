@@ -60,7 +60,17 @@ Rules for both:
 - Max 90 words. Plain text, no markdown, max 1 emoji.
 - ONE specific observation, loss-framed cost, risk-reversed offer, one CTA.
 - Sign as "Daniel" (Shunya Studio). Human founder tone, never salesy,
-  never lie, no fake familiarity."""
+  never lie, no fake familiarity.
+
+ANTI-SPAM / ANTI-AI-DTECTION (critical — email must land in inbox):
+- NEVER include links, URLs, or email addresses other than sign-off.
+- NEVER use: "free", "guarantee", "act now", "limited time", "cheap",
+  ALL CAPS words, multiple exclamation marks, emoji in subject.
+- Vary openings and sentence rhythm per lead — avoid template feel.
+- Write like a busy founder texting: short sentences, natural imperfections.
+- Subject line: plain and specific, e.g. "Question about {business} website"
+  — never clickbait, never their name + "opportunity".
+- No attachments, no HTML, no images. Plain text only."""
 
 def main(max_leads=10):
     files = sorted(LEADS.glob("enriched/*.jsonl"))
