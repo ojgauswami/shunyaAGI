@@ -79,11 +79,16 @@ def send_window_ok(tz_name):
         # UAE: weekend is Sat-Sun; Friday is a half workday (9-13)
         if wd in (5, 6):    # Sat, Sun
             return False
-        if wd == 4:         # Friday
+        if wd == 4:         # Friday half-day
             return 9 <= h < 13
-        return 9 <= h < 19
-    # US/Canada/UK/EU: daily 9:00-19:00 local (B2B owners check mail 7 days)
-    return 9 <= h < 19
+        return (8 <= h < 12) or (16 <= h < 19)  # Sun-Thu: morning + late
+    # US/Canada/UK/EU — data-backed windows (850M+ email studies):
+    # peak 7am-noon, secondary 2-4pm, dead 12-2pm.
+    # Weekends: allowed in peak windows only — experiment for local
+    # service owners who check mail themselves (reply data will judge).
+    if wd == 4:                      # Friday — morning only
+        return 7 <= h < 12
+    return (7 <= h < 12) or (14 <= h < 16)
 
 TOKEN = os.environ.get("CF_TOKEN", "")
 ACC = os.environ.get("CF_ACCOUNT_ID", "")

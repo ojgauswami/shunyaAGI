@@ -5,19 +5,20 @@ Convert lead location → timezone → allowed window.
 
 ## Allowed windows (prospect local time)
 
-| Region | Best days | Best hours | Never |
+Data-backed (Smartlead 850M+ emails, BulkEmailBoxer 50M+, Belkins 2025):
+peak replies 7am–noon, secondary 2–4pm, dead zone 12–2pm, weekends weak.
+ENFORCED in agents/send_kv_outbox.py — these are the hard gates.
+
+| Region | Days | Hours (local) | Never |
 |---|---|---|---|
-| US East/West | Tue–Thu | 8:00–11:00 AM | weekends, US holidays, after 6 PM |
-| UK | Tue–Thu | 9:00 AM–12:00 PM | Friday PM, weekends |
-| EU (DE/FR/NL) | Tue–Thu | 9:00–11:30 AM | lunch 12–1, Friday PM |
-| UAE/Gulf | Sun–Thu | 9:00–13:00, 16:00–19:00 | Friday midday, Ramadan daytime |
-| India (IST) | Mon–Sat | 10:00 AM–7:00 PM | Fri 1–3 PM, Sunday B2B, after 9 PM |
-| Australia | Tue–Thu | 8:00–10:00 AM | their evenings = our mornings, plan ahead |
+| US/Canada/UK/EU | Mon–Thu full, Fri AM only | 7:00–12:00 + 14:00–16:00 | 12–2pm, Fri PM, after 4pm. Sat/Sun: peak windows only (experiment — local owners check mail) |
+| UAE/Gulf | Sun–Thu | 8:00–12:00 + 16:00–19:00 | Sat/Sun, Fri after 13:00 |
+| Unknown location | any | 14:00–21:00 UTC only | — |
 
 ## Hard rules
 
-1. NEVER message outside prospect's 9:00–20:00 local time.
-   Exception: replies to inbound messages can be answered anytime within 2h.
+1. NEVER send outside the enforced windows above. Off-hours items stay
+   queued and retry automatically on the next 30-min sender cycle.
 2. Follow-up cadence: touch 1 → +48h → +96h → stop. Max 3 touches total.
 3. If prospect says no / stop / not interested → mark DO_NOT_CONTACT forever.
 4. India night = West day: schedule US/UK outreach 19:00–02:00 IST automatically.
