@@ -62,6 +62,36 @@ export default {
         if (body.note) ctrl.last_note = String(body.note).slice(0, 200);
         ctrl.ts = Date.now();
         await env.KV.put("control", JSON.stringify(ctrl));
+        // memory note command
+        if (body.action === "note" && body.note) {
+          const mem = (await env.KV.get("memory", "text")) || "";
+          await env.KV.put("memory", mem + "\n- " + new Date().toISOString() + " " + String(body.note).slice(0, 200));
+        }
+        // draft approve/reject from dashboard
+        if (body.action === "approve" || body.action === "reject") {
+          const did = String(body.id || "");
+          const dkey = "draft:" + did;
+          const draft = await env.KV.get(dkey, "json");
+          if (draft) {
+            if (body.action === "approve") {
+              const q = (await env.KV.get("outbox", "json")) || [];
+              const dup = q.some(x => x.to === draft.to &&
+                (x.body || "").slice(0, 60) === (draft.body || "").slice(0, 60));
+              if (dup) {
+                await env.KV.delete(dkey);
+                return new Response(JSON.stringify({ ok: true, action: "approve", id: did, note: "already queued" }),
+                  { headers: { "Content-Type": "application/json" } });
+              }
+              q.push({ ...draft, approved_at: Date.now(), via: "dashboard" });
+              await env.KV.put("outbox", JSON.stringify(q));
+            }
+            await env.KV.delete(dkey);
+            return new Response(JSON.stringify({ ok: true, action: body.action, id: did }),
+              { headers: { "Content-Type": "application/json" } });
+          }
+          return new Response(JSON.stringify({ ok: false, error: "draft not found" }),
+            { status: 404, headers: { "Content-Type": "application/json" } });
+        }
         return new Response(JSON.stringify({ ok: true, control: ctrl }),
           { headers: { "Content-Type": "application/json" } });
       } catch (e) {
@@ -78,8 +108,24 @@ export default {
       const sent = outbox.filter(d => d.sent).length;
       const pending = outbox.filter(d => !d.sent && !d.dead).length;
       const dead = outbox.filter(d => d.dead).length;
+      // pending draft cards awaiting boss decision (max 20)
+      let drafts = [];
+      try {
+        const listed = await env.KV.list({ prefix: "draft:", limit: 20 });
+        for (const k of (listed.keys || []).slice(0, 20)) {
+          const d = await env.KV.get(k.name, "json");
+          if (d) drafts.push({
+            id: k.name.slice(6),
+            name: (d.lead && d.lead.name) || "?",
+            channel: d.channel || (d.meta || "").split(" ")[0] || "?",
+            to: d.to || "",
+            body: (d.body || "").slice(0, 220),
+          });
+        }
+      } catch (e) {}
       return new Response(JSON.stringify({
         outbox_total: outbox.length, sent, pending, dead,
+        drafts_count: drafts.length,
         recipients: recipients.length, stats, memory: memory.slice(-2000),
         control,
         agents: [
@@ -103,6 +149,7 @@ export default {
           to: d.to, name: (d.lead && d.lead.name) || "?",
           sent: !!d.sent, dead: !!d.dead,
           at: d.sent_at ? new Date(d.sent_at).toISOString().slice(0,16) : "" })),
+        drafts,
         ts: Date.now(),
       }), { headers: { "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*" } });
