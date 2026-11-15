@@ -93,6 +93,21 @@ async function handle(upd, env) {
     const msg = cb.message.message_id;
     const kv = await env.KV.get("draft:" + did, "json");
     if (!kv) { await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "Expired" }); return; }
+    // translate button — on-demand Gujarati + Hindi version
+    if (kind === "tr") {
+      await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "Translating..." });
+      try {
+        const tr = await groq(env, [
+          { role: "system", content: "You are a translator. Output ONLY the translations, no commentary. Format exactly:\nGUJARATI:\n<gujarati text>\nHINDI:\n<hindi text>" },
+          { role: "user", content: kv.body },
+        ]);
+        await tg(env, "sendMessage", { chat_id: chat,
+          text: ("TRANSLATIONS (for your reference — prospect gets English):\n\n" + tr).slice(0, 4000) });
+      } catch (e) {
+        await tg(env, "sendMessage", { chat_id: chat, text: "Translate failed: " + e.message });
+      }
+      return;
+    }
     const status = kind === "ap" ? "APPROVED — queued to send" : kind === "rj" ? "REJECTED" : "needs edit — reply with new text";
     await tg(env, "editMessageText", {
       chat_id: chat, message_id: msg,
@@ -167,11 +182,14 @@ async function handle(upd, env) {
     await tg(env, "sendMessage", {
       chat_id: chat,
       text: `📋 DRAFT (${d.meta})\n\n${d.body}\n\nApprove to queue for sending.`.slice(0, 4000),
-      reply_markup: { inline_keyboard: [[
-        { text: "✅ Approve", callback_data: `ap:${did}` },
-        { text: "✏️ Edit", callback_data: `ed:${did}` },
-        { text: "❌ Reject", callback_data: `rj:${did}` },
-      ]]},
+      reply_markup: { inline_keyboard: [
+        [
+          { text: "✅ Approve", callback_data: `ap:${did}` },
+          { text: "✏️ Edit", callback_data: `ed:${did}` },
+          { text: "❌ Reject", callback_data: `rj:${did}` },
+        ],
+        [ { text: "🌐 Translate (GU/HI)", callback_data: `tr:${did}` } ],
+      ]},
     });
   }
   if (clean) await tg(env, "sendMessage", { chat_id: chat, text: clean.slice(0, 4000) });

@@ -110,11 +110,12 @@ def main(max_leads=10):
                          "Bengaluru", "Pune", "Chennai", "Hyderabad",
                          "Kolkata", "Gurgaon", "Gurugram", "Noida")))
         region_note = ("REGION: INDIA — quote price in INR (₹15,000 for "
-                       "the same package). Write the message in English, "
-                       "then add two short translation lines: one in "
-                       "Gujarati (ગુજરાતી) and one in Hindi (हिंदी) "
-                       "carrying the same pitch. Mention WhatsApp as the "
-                       "easy contact channel. Keep it simple and direct."
+                       "the same package). Write the message in ENGLISH "
+                       "ONLY — clean, simple, professional. Mention "
+                       "WhatsApp as the easy contact channel. The boss "
+                       "can request Gujarati/Hindi translation separately "
+                       "via button — do NOT include translations in "
+                       "the message itself."
                        if is_india else
                        "REGION: international — quote USD $197.")
         prompt = (f"Business: {r['name']}\nCategory: {r['category']}\n"
@@ -228,9 +229,11 @@ def main(max_leads=10):
         r = d["lead"]
         email = (r.get("email") or "").strip()
         if did:
-            kb = json.dumps({"inline_keyboard": [[
-                {"text": "✅ Approve", "callback_data": f"ap:{did}"},
-                {"text": "❌ Reject", "callback_data": f"rj:{did}"}]]})
+            kb = json.dumps({"inline_keyboard": [
+                [{"text": "✅ Approve", "callback_data": f"ap:{did}"},
+                 {"text": "❌ Reject", "callback_data": f"rj:{did}"}],
+                [{"text": "🌐 Translate (GU/HI)",
+                  "callback_data": f"tr:{did}"}]]})
             footer = "Approve = queues for email send."
         elif channel:
             kb = None
