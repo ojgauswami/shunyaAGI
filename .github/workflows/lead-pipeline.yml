@@ -40,6 +40,9 @@ jobs:
           echo "Auditing: $LATEST"
           python agents/research_lead.py "$LATEST"
 
+      - name: Hunt missing emails (site + web search)
+        run: python agents/contact_finder.py 15
+
       - name: Draft outreach & notify Telegram
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
