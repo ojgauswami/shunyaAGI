@@ -29,6 +29,25 @@ CITY_TZ = {
     "chennai": "Asia/Kolkata", "hyderabad": "Asia/Kolkata",
     "kolkata": "Asia/Kolkata", "gurgaon": "Asia/Kolkata",
     "gurugram": "Asia/Kolkata", "noida": "Asia/Kolkata",
+    # GCC / Middle East
+    "abu dhabi": "Asia/Dubai", "business bay": "Asia/Dubai",
+    "doha": "Asia/Qatar", "riyadh": "Asia/Riyadh",
+    "jeddah": "Asia/Riyadh", "saudi": "Asia/Riyadh",
+    # East / SE Asia
+    "singapore": "Asia/Singapore", "kuala lumpur": "Asia/Kuala_Lumpur",
+    "jakarta": "Asia/Jakarta", "manila": "Asia/Manila",
+    "ho chi minh": "Asia/Ho_Chi_Minh", "hanoi": "Asia/Ho_Chi_Minh",
+    # Oceania
+    "sydney": "Australia/Sydney", "melbourne": "Australia/Melbourne",
+    "brisbane": "Australia/Brisbane", "perth": "Australia/Perth",
+    # Africa
+    "nairobi": "Africa/Nairobi", "lagos": "Africa/Lagos",
+    # Central Asia
+    "tashkent": "Asia/Tashkent", "almaty": "Asia/Almaty",
+    # Latin America
+    "sao paulo": "America/Sao_Paulo", "rio de janeiro": "America/Sao_Paulo",
+    "mexico city": "America/Mexico_City", "guadalajara": "America/Mexico_City",
+    "bogota": "America/Bogota", "buenos aires": "America/Argentina/Buenos_Aires",
 }
 # US state -> timezone (name or postal abbr), for leads outside our cities
 US_STATE_TZ = {
@@ -51,6 +70,16 @@ COUNTRY_TZ = {
     "united kingdom": "Europe/London", "uk": "Europe/London",
     "germany": "Europe/Berlin", "netherlands": "Europe/Amsterdam",
     "united arab emirates": "Asia/Dubai", "uae": "Asia/Dubai",
+    "qatar": "Asia/Qatar", "saudi arabia": "Asia/Riyadh",
+    "singapore": "Asia/Singapore", "malaysia": "Asia/Kuala_Lumpur",
+    "indonesia": "Asia/Jakarta", "philippines": "Asia/Manila",
+    "vietnam": "Asia/Ho_Chi_Minh", "thailand": "Asia/Bangkok",
+    "australia": "Australia/Sydney", "new zealand": "Pacific/Auckland",
+    "kenya": "Africa/Nairobi", "nigeria": "Africa/Lagos",
+    "south africa": "Africa/Johannesburg",
+    "brazil": "America/Sao_Paulo", "mexico": "America/Mexico_City",
+    "colombia": "America/Bogota", "argentina": "America/Argentina/Buenos_Aires",
+    "uzbekistan": "Asia/Tashkent", "kazakhstan": "Asia/Almaty",
     "canada": "America/Toronto",
     "usa": "America/New_York", "united states": "America/New_York",
 }
@@ -89,6 +118,11 @@ def send_window_ok(tz_name):
         if wd == 4:         # Friday half-day
             return 9 <= h < 13
         return (8 <= h < 12) or (16 <= h < 19)  # Sun-Thu: morning + late
+    if tz_name in ("Asia/Qatar", "Asia/Riyadh"):
+        # Saudi/Qatar: weekend is Fri-Sat; Sun-Thu business hours
+        if wd in (4, 5):
+            return False
+        return (8 <= h < 12) or (16 <= h < 19)
     if "Kolkata" in tz_name:
         # India: Mon-Sat 10-19 IST, skip Sunday (B2B weak)
         if wd == 6:
