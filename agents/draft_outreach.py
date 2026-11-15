@@ -17,9 +17,30 @@ if ENV_FILE.exists():
         if "=" in line and not line.startswith("#"):
             k, v = line.split("=", 1); ENV[k.strip()] = v.strip()
 import os
-for k in ("GROQ_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_USER_ID"):
+for k in ("GROQ_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_USER_ID",
+          "CF_TOKEN", "CF_ACCOUNT_ID", "CF_KV_ID"):
     if os.environ.get(k):
         ENV[k] = os.environ[k]
+
+CF_API = (f"https://api.cloudflare.com/client/v4/accounts/"
+          f"{ENV.get('CF_ACCOUNT_ID','')}/storage/kv/namespaces/"
+          f"{ENV.get('CF_KV_ID','')}")
+
+def kv_put(key, obj):
+    """Best-effort KV write so card buttons work immediately —
+    no dependence on a separate push step or state-commit timing."""
+    if not (ENV.get("CF_TOKEN") and ENV.get("CF_ACCOUNT_ID")
+            and ENV.get("CF_KV_ID")):
+        return
+    try:
+        req = urllib.request.Request(
+            f"{CF_API}/values/{urllib.parse.quote(key, safe='')}",
+            method="PUT", data=json.dumps(obj).encode(),
+            headers={"Authorization": f"Bearer {ENV['CF_TOKEN']}",
+                     "Content-Type": "text/plain"})
+        urllib.request.urlopen(req, timeout=20).read()
+    except Exception as e:
+        print("kv_put fail", key, e)
 
 GROQ = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = "openai/gpt-oss-120b"
@@ -291,6 +312,7 @@ def main(max_leads=10):
             urllib.request.urlopen(urllib.request.Request(
                 TG + "/sendMessage",
                 data=urllib.parse.urlencode(data).encode(), headers=UA), timeout=30)
+            kv_put(f"draft:{did}", item)   # back the buttons NOW
             time.sleep(0.4)
         except Exception as e:
             print("tg send fail:", e)
