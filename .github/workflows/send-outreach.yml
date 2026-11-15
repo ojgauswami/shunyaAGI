@@ -26,3 +26,19 @@ jobs:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
         run: python agents/send_kv_outbox.py
+      - name: Check for prospect replies (piggyback — cron-proof)
+        env:
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
+        run: python agents/reply_monitor.py
+      - name: Commit state
+        run: |
+          git config user.name "shunya-bot"
+          git config user.email "bot@shunya.local"
+          git add state/replied.json state/outbox_sent.json 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "reply/sent state" && git push
