@@ -102,12 +102,25 @@ def main(max_leads=10):
     for r in hot:
         pitch = ("NO WEBSITE — pitch type B" if not r.get("website")
                  else f"WEBSITE PROBLEMS: {'; '.join(r['findings'][:3])}")
+        # India leads get INR pricing + WhatsApp-friendly angle
+        is_india = ("+91" in (r.get("phone") or "")
+                    or "india" in (r.get("address") or "").lower()
+                    or r.get("address", "") .strip().startswith(
+                        ("Ahmedabad", "Delhi", "Mumbai", "Bangalore",
+                         "Bengaluru", "Pune", "Chennai", "Hyderabad",
+                         "Kolkata", "Gurgaon", "Gurugram", "Noida")))
+        region_note = ("REGION: INDIA — quote price in INR (₹15,000 for "
+                       "the same package), mention WhatsApp as easy contact "
+                       "channel, keep it simple and direct."
+                       if is_india else
+                       "REGION: international — quote USD $197.")
         prompt = (f"Business: {r['name']}\nCategory: {r['category']}\n"
                   f"Location: {r['address']}\nSite: {r.get('website') or 'NONE'}\n"
                   f"Facebook: {r.get('facebook','')} | Instagram: {r.get('instagram','')}\n"
-                  f"{pitch}\nRating: {r.get('rating','')} | "
+                  f"{pitch}\n{region_note}\n"
+                  f"Rating: {r.get('rating','')} | "
                   f"Email: {r.get('email','')} | Phone: {r.get('phone','')}\n\n"
-                  f"Write the first-touch email.")
+                  f"Write the first-touch message.")
         try:
             msg = groq(prompt)
             if msg.startswith("[draft failed"):

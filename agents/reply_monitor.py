@@ -47,6 +47,16 @@ AUTO_DOMAINS = (
     "noreply", "no-reply", "donotreply", "mailer-daemon",
     "notifications", "newsletter", "bounce", "postmaster",
     "accounts.google.com", "google.com", "github.com", "cloudflare.com",
+    # social/platform notification senders — never real prospects
+    "instagram.com", "facebook.com", "facebookmail.com", "fb.com",
+    "linkedin.com", "twitter.com", "x.com", "youtube.com", "youtu.be",
+    "tiktok.com", "pinterest.com", "snapchat.com", "whatsapp.com",
+    "telegram.org", "apple.com", "microsoft.com", "amazon", "walmart",
+    "mailchimp", "sendgrid", "amazonses", "hubspot", "intercom",
+    "zendesk", "shopify", "stripe.com", "paypal.com", "docusign",
+    "dropbox", "adobe.com", "canva.com", "calendly", "zoom.us",
+    "notification@", "notify@", "news@", "marketing@", "promo@",
+    "deals@", "updates@", "alert@", "social@",
 )
 
 

@@ -26,7 +26,10 @@ jobs:
                   "Kansas City, Missouri, USA" "Phoenix, Arizona, USA" \
                   "London, United Kingdom" "Manchester, United Kingdom" \
                   "Berlin, Germany" "Amsterdam, Netherlands" \
-                  "Dubai, United Arab Emirates" "Toronto, Canada")
+                  "Dubai, United Arab Emirates" "Toronto, Canada" \
+                  "Ahmedabad, Gujarat, India" "Delhi, India" \
+                  "Mumbai, Maharashtra, India" "Bangalore, Karnataka, India" \
+                  "Pune, Maharashtra, India" "Chennai, Tamil Nadu, India")
           IDX=$(python -c "import json;print(json.load(open('state/campaign.json')).get('index',0))" 2>/dev/null || echo 0)
           CITY="${CITIES[$((IDX % ${#CITIES[@]}))]}"
           CATS="dentist,lawyer,accountant,chiropractor,veterinary,salon,gym,restaurant,car_repair,pharmacy"
@@ -86,7 +89,7 @@ jobs:
                          "last_run": time.strftime("%Y-%m-%d")}
           stats_p.write_text(json.dumps(stats, indent=2))
           if n_leads:  # only advance city if scrape actually produced leads
-              camp["index"] = (camp.get("index", 0) + 1) % 16
+              camp["index"] = (camp.get("index", 0) + 1) % 22  # 16 intl + 6 India
           camp_p.write_text(json.dumps(camp))
           print(f"campaign -> next index {camp['index']}; {city}: {n_leads} leads, {hot} hot")
           EOF

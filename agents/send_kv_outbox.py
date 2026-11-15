@@ -22,6 +22,13 @@ CITY_TZ = {
     "london": "Europe/London", "manchester": "Europe/London",
     "berlin": "Europe/Berlin", "amsterdam": "Europe/Amsterdam",
     "dubai": "Asia/Dubai", "toronto": "America/Toronto",
+    # India campaign cities
+    "ahmedabad": "Asia/Kolkata", "delhi": "Asia/Kolkata",
+    "mumbai": "Asia/Kolkata", "bangalore": "Asia/Kolkata",
+    "bengaluru": "Asia/Kolkata", "pune": "Asia/Kolkata",
+    "chennai": "Asia/Kolkata", "hyderabad": "Asia/Kolkata",
+    "kolkata": "Asia/Kolkata", "gurgaon": "Asia/Kolkata",
+    "gurugram": "Asia/Kolkata", "noida": "Asia/Kolkata",
 }
 # US state -> timezone (name or postal abbr), for leads outside our cities
 US_STATE_TZ = {
@@ -82,6 +89,11 @@ def send_window_ok(tz_name):
         if wd == 4:         # Friday half-day
             return 9 <= h < 13
         return (8 <= h < 12) or (16 <= h < 19)  # Sun-Thu: morning + late
+    if "Kolkata" in tz_name:
+        # India: Mon-Sat 10-19 IST, skip Sunday (B2B weak)
+        if wd == 6:
+            return False
+        return 10 <= h < 19
     # US/Canada/UK/EU — data-backed windows (850M+ email studies):
     # peak 7am-noon, secondary 2-4pm, dead 12-2pm.
     # Weekends: allowed in peak windows only — experiment for local
