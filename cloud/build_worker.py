@@ -203,7 +203,8 @@ export default {
             !["boss","hunter","researcher","writer","sender","monitor","scout","brain"].includes(a.id)
           ).map(a => ({ id: a.id, name: a.name, role: a.role,
             status: a.status || "active",
-            metric: "fixer · " + (a.watches || []).join(",") })),
+            metric: "fixer · " + (a.watches || []).join(","),
+            tools: (a.tools || a.skills || []).join(" · ") })),
         ],
         recent: outbox.slice(-12).map(d => ({
           to: d.to, name: (d.lead && d.lead.name) || "?",
@@ -484,6 +485,15 @@ async function handle(upd, env) {
     await env.KV.put("jobs", JSON.stringify(jobs));
     await tg(env, "sendMessage", { chat_id: chat,
       text: `🎯 Scan job queued: ${city}\nDispatcher picks it up within ~15 min.` });
+    return;
+  }
+  if (text.startsWith("/pause") || text.startsWith("/resume")) {
+    const pausing = text.startsWith("/pause");
+    const ctrl = (await env.KV.get("control", "json")) || {};
+    ctrl.paused = pausing;
+    await env.KV.put("control", JSON.stringify(ctrl));
+    await tg(env, "sendMessage", { chat_id: chat,
+      text: pausing ? "⏸ All email sending PAUSED." : "▶ Sending RESUMED." });
     return;
   }
   if (text.startsWith("/jobs")) {

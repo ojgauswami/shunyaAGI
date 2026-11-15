@@ -344,7 +344,8 @@ function renderAgent(){
   '<div class="ptitle" style="color:'+(COLORS[SEL]||'#8fd0ff')+'">'+(a.name||'?')+'</div>'
   +'<div class="prole">'+(a.role||'')+'</div>'
   +'<div class="chips"><span class="chip">Status <b>'+((a.status==='paused')?'PAUSED':(a.status||'ACTIVE'))+'</b></span>'
-  +'<span class="chip">'+(a.metric||'')+'</span></div>'+stats+btn;
+  +'<span class="chip">'+(a.metric||'')+'</span>'
+  +(a.tools?'<span class="chip">Tools <b>'+a.tools+'</b></span>':'')+'</div>'+stats+btn;
 }
 function renderDrafts(){
  var ds=DATA.drafts||[];
@@ -412,6 +413,7 @@ async function sendNote(){
 }
 var lastDrafts=-1;
 async function load(){
+ if(document.hidden)return;
  try{
   var d=await(await fetch('/dash/api',{cache:'no-store'})).json();DATA=d;
   if(!AG.length&&d.agents){AG=d.agents;build();loop();}
@@ -544,6 +546,7 @@ function layoutLive(){
   return '<div style="position:absolute;left:'+(pt.x+10)+'px;top:'+(pt.y-4)+'px;font-size:8px;color:#3fb95099;white-space:nowrap">'+c+'</div>';}).join('');
 }
 function liveTick(){
+ if(document.hidden)return;
  fetch('/dash/api',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
   DATA=d;
   if(!LIVE)return;

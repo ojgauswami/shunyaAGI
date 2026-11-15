@@ -57,32 +57,85 @@ EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 SEED_FAMILY = [
     {"id": "boss", "name": "Shunya (Boss)", "role": "Orchestrates all agents",
-     "parent": None, "skills": ["strategy", "approval", "memory"],
+     "parent": None, "skills": ["strategy", "approval", "memory",
+                                "dispatch", "planning"],
+     "tools": ["telegram", "kv-memory", "job-queue", "workflow-triggers"],
+     "permissions": ["approve", "pause", "dispatch", "remember"],
+     "senses": ["outbox", "drafts", "replies", "jobs"],
+     "alias": "boss", "quota": "unlimited",
      "watches": [], "born": "origin", "reason": "system founder",
      "status": "active"},
     {"id": "hunter", "name": "Lead Hunter", "role": "Scrapes 62 cities",
-     "parent": "boss", "skills": ["scrape", "audit", "score"],
+     "parent": "boss", "skills": ["scrape", "audit", "score",
+                                   "geo-expansion"],
+     "tools": ["overpass-api", "google-places", "osm", "geo-json"],
+     "permissions": ["scrape-any-city", "enqueue-jobs"],
+     "senses": ["leads", "city-rotation"],
+     "alias": "hunter", "quota": "5000 leads/day",
      "watches": ["leads"], "born": "origin", "reason": "acquisition",
      "status": "active"},
     {"id": "researcher", "name": "Researcher", "role": "Website audits",
-     "parent": "boss", "skills": ["audit", "pain-analysis"],
+     "parent": "boss", "skills": ["audit", "pain-analysis",
+                                   "competitor-scan"],
+     "tools": ["http-fetch", "seo-check", "speed-test"],
+     "permissions": ["fetch-public-web", "score-leads"],
+     "senses": ["leads", "web-presence"],
+     "alias": "researcher", "quota": "2000 audits/day",
      "watches": ["leads"], "born": "origin", "reason": "qualification",
      "status": "active"},
     {"id": "writer", "name": "Copywriter", "role": "Outreach messages",
-     "parent": "boss", "skills": ["copy", "personalization"],
+     "parent": "boss", "skills": ["copy", "personalization",
+                                   "multi-language"],
+     "tools": ["groq-llm", "tone-engine", "market-playbooks"],
+     "permissions": ["draft", "rewrite", "localize"],
+     "senses": ["drafts", "reply-tone"],
+     "alias": "writer", "quota": "500 drafts/day",
      "watches": ["drafts"], "born": "origin", "reason": "messaging",
      "status": "active"},
     {"id": "sender", "name": "Sender", "role": "Timezone-safe email",
-     "parent": "boss", "skills": ["smtp", "localtime-gate"],
+     "parent": "boss", "skills": ["smtp", "localtime-gate",
+                                   "deliverability"],
+     "tools": ["gmail-smtp", "timezone-db", "retry-logic"],
+     "permissions": ["send-email", "queue-outbox", "pause-resume"],
+     "senses": ["outbox", "windows", "bounces"],
+     "alias": "sender", "quota": "300 emails/day",
      "watches": ["outbox"], "born": "origin", "reason": "delivery",
      "status": "active"},
     {"id": "monitor", "name": "Reply Monitor", "role": "Inbox watch",
-     "parent": "boss", "skills": ["imap", "alerting"],
+     "parent": "boss", "skills": ["imap", "alerting",
+                                   "sentiment-scan"],
+     "tools": ["gmail-imap", "telegram-alerts"],
+     "permissions": ["read-inbox", "alert-boss"],
+     "senses": ["replies", "bounce-signals"],
+     "alias": "monitor", "quota": "24/7 watch",
      "watches": ["replies"], "born": "origin", "reason": "response",
      "status": "active"},
     {"id": "scout", "name": "Client Scout", "role": "Freelancer.com intel",
-     "parent": "boss", "skills": ["job-scan", "buyer-intel"],
+     "parent": "boss", "skills": ["job-scan", "buyer-intel",
+                                   "budget-filter"],
+     "tools": ["freelancer-api", "rss", "regex-extract"],
+     "permissions": ["scan-jobs", "rank-opportunities"],
+     "senses": ["market-demand", "pricing-signals"],
+     "alias": "scout", "quota": "2 scans/day",
      "watches": ["leads"], "born": "origin", "reason": "extra pipeline",
+     "status": "active"},
+    {"id": "healer", "name": "Self-Heal", "role": "Immune system",
+     "parent": "boss", "skills": ["diagnose", "repair", "learn",
+                                   "reproduce"],
+     "tools": ["kv-scan", "state-audit", "auto-fix", "family-registry"],
+     "permissions": ["fix-data", "spawn-agents", "quarantine"],
+     "senses": ["outbox", "drafts", "state", "corruption"],
+     "alias": "healer", "quota": "48 runs/day",
+     "watches": ["system"], "born": "origin", "reason": "self-defense",
+     "status": "active"},
+    {"id": "dispatcher", "name": "Dispatcher", "role": "Executes boss jobs",
+     "parent": "boss", "skills": ["job-queue", "scrape-exec",
+                                   "result-report"],
+     "tools": ["kv-jobs", "subprocess", "telegram-report"],
+     "permissions": ["run-scrapes", "clear-jobs"],
+     "senses": ["jobs", "queue-depth"],
+     "alias": "dispatcher", "quota": "96 runs/day",
+     "watches": ["jobs"], "born": "origin", "reason": "agent freedom",
      "status": "active"},
 ]
 
@@ -154,14 +207,34 @@ def load_self_state():
 
 def load_family():
     raw = kv_get("agent_family")
+    fam = None
     if raw:
         try:
             fam = json.loads(raw)
-            if fam.get("agents"):
-                return fam
         except Exception:
-            pass
-    return {"agents": [dict(a) for a in SEED_FAMILY]}
+            fam = None
+    if not fam or not fam.get("agents"):
+        fam = {"agents": [dict(a) for a in SEED_FAMILY]}
+    # migrate: enrich older agents with new persona fields
+    seed_by_id = {a["id"]: a for a in SEED_FAMILY}
+    changed = False
+    for a in fam["agents"]:
+        s = seed_by_id.get(a.get("id"))
+        if not s:
+            continue
+        for fld in ("tools", "permissions", "senses", "alias", "quota"):
+            if fld not in a:
+                a[fld] = s.get(fld)
+                changed = True
+    # ensure new origin agents exist
+    have = {a["id"] for a in fam["agents"]}
+    for s in SEED_FAMILY:
+        if s["id"] not in have:
+            fam["agents"].append(dict(s))
+            changed = True
+    if changed:
+        save_family(fam)
+    return fam
 
 
 def save_family(fam):
