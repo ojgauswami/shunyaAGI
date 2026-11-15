@@ -25,7 +25,11 @@ EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 JUNK = ("example.com", "sentry", "wixpress", "@2x", "@3x", ".png", ".jpg",
         ".webp", ".gif", "godaddy", "schema.org", "w3.org", "localhost",
         "email.com", "yourdomain", "domain.com", "sentry.io", "u003e",
-        "duckduckgo.com", "duck.com", "gstatic", "google.com")
+        "duckduckgo.com", "duck.com", "gstatic", "google.com",
+        "you@company", "test@", "admin@wix",
+        "mail@mail", "@wix.com",
+        "placeholder", "your-email", "abuse@", "postmaster@",
+        "webmaster@", "noreply@", "no-reply@", "donotreply")
 
 
 def fetch(url, timeout=15):
@@ -37,12 +41,18 @@ def fetch(url, timeout=15):
         return ""
 
 
+PLACEHOLDER_LOCALS = {"you", "name", "your", "user", "email", "mail",
+                      "test", "admin", "example", "sample"}
+
 def clean_email(e):
     e = e.strip().strip(".,;:!?)\"'<>")
     el = e.lower()
     if len(e) > 60 or any(j in el for j in JUNK):
         return ""
     if el.endswith((".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")):
+        return ""
+    local = el.split("@", 1)[0]
+    if local in PLACEHOLDER_LOCALS or local.startswith(("your", "email")):
         return ""
     return e
 
