@@ -61,6 +61,14 @@ export default {
         "Content-Type": "image/svg+xml",
         "Cache-Control": "public, max-age=86400" } });
     }
+    // world topojson for map rendering — public static data
+    if (request.method === "GET" && url.pathname === "/world.json") {
+      const topo = await env.KV.get("world_topo");
+      if (!topo) return new Response("not found", { status: 404 });
+      return new Response(topo, { headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "public, max-age=86400" } });
+    }
     // dashboard auth — login page + gate
     if (url.pathname === "/dash/login") {
       if (request.method === "POST") {
@@ -439,7 +447,7 @@ async function handle(upd, env) {
   if (text.startsWith("/start")) {
     await tg(env, "sendMessage", { chat_id: chat, text:
       "Hey — Sunny here.\n\nI can chat, plan, research leads and draft outreach. " +
-      "Everything client-facing waits for your ✅ approval.\n\nCommands: /status /memory /remember <note>" });
+      "Everything client-facing waits for your ✅ approval.\n\nCommands: /status /scan <city> /jobs /memory /remember <note>" });
     return;
   }
   if (text.startsWith("/status")) {
@@ -456,6 +464,34 @@ async function handle(upd, env) {
   if (text.startsWith("/memory")) {
     const mem = (await env.KV.get("memory", "text")) || "(empty)";
     await tg(env, "sendMessage", { chat_id: chat, text: mem.slice(-3000) || "(empty)" });
+    return;
+  }
+  // agent freedom — boss can dispatch real jobs anytime
+  if (text.startsWith("/scan")) {
+    const city = text.slice(5).trim();
+    if (!city) {
+      await tg(env, "sendMessage", { chat_id: chat,
+        text: "Usage: /scan <city>  e.g. /scan Jaipur, Rajasthan, India" });
+      return;
+    }
+    const jobs = (await env.KV.get("jobs", "json")) || [];
+    if (jobs.length >= 10) {
+      await tg(env, "sendMessage", { chat_id: chat,
+        text: "Job queue full (10 max). Wait for dispatch cycle." });
+      return;
+    }
+    jobs.push({ type: "scan", city, at: new Date().toISOString(), by: "boss" });
+    await env.KV.put("jobs", JSON.stringify(jobs));
+    await tg(env, "sendMessage", { chat_id: chat,
+      text: `🎯 Scan job queued: ${city}\nDispatcher picks it up within ~15 min.` });
+    return;
+  }
+  if (text.startsWith("/jobs")) {
+    const jobs = (await env.KV.get("jobs", "json")) || [];
+    await tg(env, "sendMessage", { chat_id: chat,
+      text: jobs.length ? "Queued jobs:\n" + jobs.map((j, i) =>
+        `${i + 1}. ${j.type}: ${j.city} (${j.at.slice(11, 16)}Z)`).join("\n")
+        : "No jobs queued." });
     return;
   }
 

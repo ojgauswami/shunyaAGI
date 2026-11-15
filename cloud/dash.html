@@ -101,6 +101,7 @@ body:not([data-theme=light]) #neb{background:
 [data-theme=light] .tabs button.on{background:linear-gradient(135deg,#dbe9ff,#cfe0ff);color:var(--acc2)}
 .vw{display:none;animation:fadein .25s}
 @keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
+@keyframes sweep{to{transform:rotate(360deg)}}
 .ptitle{font-size:18px;font-weight:800;margin:2px 0 3px;letter-spacing:.5px}
 .prole{font-size:11px;color:var(--dim);margin-bottom:10px;line-height:1.55}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
@@ -176,6 +177,12 @@ th{color:var(--dim2);font-size:8px;letter-spacing:1.5px;text-transform:uppercase
 </div>
 <!-- ===== LIVE MISSION CONTROL ===== -->
 <div id="liveview" style="display:none;position:fixed;inset:0;z-index:60;background:#03060f;overflow:hidden">
+ <canvas id="lcanvas" style="position:absolute;inset:0;z-index:1"></canvas>
+ <div id="lsweep" style="position:absolute;inset:-50%;z-index:1;pointer-events:none;
+  background:conic-gradient(from 0deg,transparent 0deg,rgba(63,185,80,.06) 40deg,rgba(63,185,80,.14) 60deg,transparent 80deg);
+  animation:sweep 5s linear infinite"></div>
+ <div style="position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.12) 2px 4px)"></div>
  <div id="lmap" style="position:absolute;inset:0"></div>
  <div style="position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;gap:10px;
   padding:calc(10px + env(safe-area-inset-top)) 14px;background:linear-gradient(#03060fdd,#03060f00);pointer-events:none">
@@ -371,6 +378,10 @@ function renderWorld(){
    var g=document.createElement('div');g.className='wgrid';g.style.left='0';g.style.right='0';g.style.top=y+'%';m.appendChild(g);}
   for(var lo=-180;lo<180;lo+=60){var x=(lo+180)/360*100;
    var g2=document.createElement('div');g2.className='wgrid';g2.style.top='0';g2.style.bottom='0';g2.style.left=x+'%';m.appendChild(g2);}
+  var wc=document.createElement('canvas');wc.id='wcanvas';
+  wc.style.cssText='position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none';
+  m.appendChild(wc);
+  ensureLand(function(){setTimeout(function(){drawLand(wc)},50);});
  }
  // clear old dots only
  m.querySelectorAll('.wdot,.wlbl').forEach(function(e){e.remove()});
@@ -412,6 +423,63 @@ async function load(){
  }catch(e){document.querySelector('.live').style.color='#f85149';}
 }
 // ---------- LIVE MISSION CONTROL ----------
+// TopoJSON -> land polygons (real world map)
+var LAND=null;
+function topoDecode(t){
+ var tr=t.transform,arcs=t.arcs,out=[];
+ for(var i=0;i<arcs.length;i++){
+  var a=arcs[i],x=0,y=0,pts=[];
+  for(var j=0;j<a.length;j++){
+   x+=a[j][0];y+=a[j][1];
+   pts.push(tr?[x*tr.scale[0]+tr.translate[0],y*tr.scale[1]+tr.translate[1]]:[x,y]);
+  }
+  out.push(pts);
+ }
+ return out;
+}
+function topoPolys(topo){
+ var arcs=topoDecode(topo),polys=[];
+ function ring(idx){
+  var pts=[];
+  idx.forEach(function(ai){
+   var arc=arcs[ai<0?~ai:ai],seq=ai<0?arc.slice().reverse():arc;
+   if(pts.length)seq=seq.slice(1);
+   for(var i=0;i<seq.length;i++)pts.push(seq[i]);
+  });
+  return pts;
+ }
+ (topo.objects.countries.geometries||[]).forEach(function(g){
+  var polys_=g.type==='Polygon'?[g.arcs]:(g.type==='MultiPolygon'?g.arcs:[]);
+  polys_.forEach(function(p){p.forEach(function(r){polys.push(ring(r));});});
+ });
+ return polys;
+}
+function ensureLand(cb){
+ if(LAND){cb();return}
+ fetch('/world.json').then(function(r){return r.json()}).then(function(t){
+  LAND=topoPolys(t);cb();
+ }).catch(function(){LAND=[];cb();});
+}
+function drawLand(cv){
+ cv=cv||document.getElementById('lcanvas');if(!cv)return;
+ var w=cv.clientWidth,h=cv.clientHeight;if(!w)return;
+ cv.width=w*devicePixelRatio;cv.height=h*devicePixelRatio;
+ var ctx=cv.getContext('2d');ctx.scale(devicePixelRatio,devicePixelRatio);
+ ctx.clearRect(0,0,w,h);
+ if(!LAND||!LAND.length)return;
+ ctx.beginPath();
+ LAND.forEach(function(ring){
+  for(var i=0;i<ring.length;i++){
+   var p=liveProject(ring[i][1],ring[i][0],w,h);
+   if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+  }
+  ctx.closePath();
+ });
+ var gr=ctx.createLinearGradient(0,0,0,h);
+ gr.addColorStop(0,'rgba(20,50,110,.55)');gr.addColorStop(1,'rgba(8,18,45,.65)');
+ ctx.fillStyle=gr;ctx.fill();
+ ctx.strokeStyle='rgba(90,160,255,.28)';ctx.lineWidth=.6;ctx.stroke();
+}
 var LIVE=false,LSEEN={},LCENT={},LPINS={},PACKETS=[],AGENTS_LIVE=[],LIVETICK=[];
 var CTRY_HINT=[['india','India'],['ahmedabad','India'],['mumbai','India'],['delhi','India'],['bengaluru','India'],['bangalore','India'],['pune','India'],['chennai','India'],['usa','USA'],['united states','USA'],['austin','USA'],['texas','USA'],['uk','UK'],['london','UK'],['united kingdom','UK'],['germany','Germany'],['berlin','Germany'],['netherlands','Netherlands'],['amsterdam','Netherlands'],['uae','UAE'],['dubai','UAE'],['abu dhabi','UAE'],['canada','Canada'],['toronto','Canada'],['australia','Australia'],['sydney','Australia'],['melbourne','Australia'],['qatar','Qatar'],['doha','Qatar'],['saudi','Saudi Arabia'],['riyadh','Saudi Arabia'],['singapore','Singapore'],['malaysia','Kuala Lumpur'],['kuala lumpur','Malaysia'],['indonesia','Jakarta'],['jakarta','Indonesia'],['philippines','Manila'],['manila','Philippines'],['vietnam','Ho Chi Minh'],['ho chi minh','Vietnam'],['brazil','Sao Paulo'],['sao paulo','Brazil'],['mexico','Mexico City'],['mexico city','Mexico'],['kenya','Nairobi'],['nairobi','Kenya'],['uzbekistan','Tashkent'],['tashkent','Uzbekistan']];
 function countryOf(t){t=(t||'').toLowerCase();for(var i=0;i<CTRY_HINT.length;i++)if(t.indexOf(CTRY_HINT[i][0])>=0)return CTRY_HINT[i][1];return 'India';}
@@ -438,7 +506,13 @@ function initLive(){
  LPINS={};Object.keys(LCENT).forEach(function(c){
   var p=document.createElement('div');p.className='lpin';p.id='pin_'+c;
   p.style.cssText='position:absolute;width:12px;height:12px;margin:-6px;border-radius:50%;background:#3fb950;box-shadow:0 0 12px #3fb950;cursor:pointer;z-index:3';
-  p.title=c;m.appendChild(p);LPINS[c]=p;
+  p.title=c;p.onclick=function(){
+   LIVETICK.unshift('📍 '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' · '+c+' — agents monitoring · outreach armed');
+   if(LIVETICK.length>8)LIVETICK.pop();
+   document.getElementById('lticker').innerHTML=LIVETICK.map(function(t){return '<div>'+t+'</div>'}).join('');
+   p.style.transform='scale(1.8)';setTimeout(function(){p.style.transform=''},400);SFX.tap();
+  };
+  m.appendChild(p);LPINS[c]=p;
  });
  // label layer
  var lbl=document.createElement('div');lbl.id='llabels';lbl.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:2';m.appendChild(lbl);
@@ -453,11 +527,13 @@ function initLive(){
   AGENTS_LIVE.push({el:a,t:Math.random(),from:null,to:null,speed:0.15+Math.random()*0.1});
  }
  layoutLive();window.addEventListener('resize',layoutLive);
+ ensureLand(drawLand);
  LSEEN={};(DATA.recent||[]).forEach(function(r){if(r.sent)LSEEN[r.to+r.name]=1;});
 }
 function layoutLive(){
  var m=document.getElementById('lmap');if(!m||!m.clientWidth)return;
  var w=m.clientWidth,h=m.clientHeight;
+ drawLand();
  Object.keys(LPINS).forEach(function(c){
   var pt=liveProject(LCENT[c].lat,LCENT[c].lon,w,h);
   LPINS[c].style.left=pt.x+'px';LPINS[c].style.top=pt.y+'px';
