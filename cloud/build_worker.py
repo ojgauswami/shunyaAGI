@@ -93,6 +93,30 @@ async function handle(upd, env) {
     const msg = cb.message.message_id;
     const kv = await env.KV.get("draft:" + did, "json");
     if (!kv) { await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "Expired" }); return; }
+    // details button — full research + draft on demand
+    if (kind === "dt") {
+      await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "Details" });
+      const lead = kv.lead || {};
+      const txt = [
+        `DETAILS — ${lead.name || "?"}`,
+        `${lead.category || ""} · ${lead.address || ""}`,
+        `Site: ${lead.website || "NONE"}`,
+        `Channel: ${kv.channel || kv.meta || ""}`,
+        "",
+        kv.body || "",
+      ].join("\n");
+      await tg(env, "sendMessage", { chat_id: chat, text: txt.slice(0, 4000) });
+      return;
+    }
+    // skip button — dismiss the card
+    if (kind === "sk") {
+      await tg(env, "editMessageText", {
+        chat_id: chat, message_id: msg,
+        text: "⏭️ Skipped.",
+      });
+      await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "Skipped" });
+      return;
+    }
     // translate button — on-demand Gujarati + Hindi version
     if (kind === "tr") {
       await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "Translating..." });

@@ -202,6 +202,7 @@ def main(max_leads=10):
         #       has website OR no email -> manual Telegram approval
         is_auto = (not has_site) and valid_email and not already
 
+        did = f"pipe_{int(time.time())}_{i}"
         if is_auto:
             auto_out.append({
                 "to": email, "body": d["message"], "auto": True,
@@ -211,10 +212,15 @@ def main(max_leads=10):
                 "queued_at": time.time()})
             emailed.add(email)
             auto_count += 1
-            manual_cards.append((i, d, None, None))  # info only
+            pend[did] = {
+                "meta": f"auto email target={email}",
+                "body": d["message"], "chat": CHAT, "to": email,
+                "lead": {"name": r.get("name"), "category": r.get("category"),
+                         "website": "", "address": r.get("address"),
+                         "_src": r.get("_src", "")}}
+            manual_cards.append((i, d, did, "auto"))
         elif valid_email:
             # has a real website -> boss approval required
-            did = f"pipe_{int(time.time())}_{i}"
             pend[did] = {
                 "meta": f"email target={email}",
                 "body": d["message"], "chat": CHAT,
@@ -223,17 +229,33 @@ def main(max_leads=10):
                          "website": r.get("website"), "address": r.get("address"),
                          "_src": r.get("_src", "")},
             }
-            manual_cards.append((i, d, did, None))
+            manual_cards.append((i, d, did, "email"))
         else:
-            # no email — pick best reachable channel, boss sends manually
-            channel = ("WhatsApp " + r["phone"] if r.get("phone") else
-                       "Messenger " + r["facebook"] if r.get("facebook") else
-                       "Instagram DM " + r["instagram"] if r.get("instagram")
-                       else None)
+            # no email — channel card with 1-tap deep link
+            channel = ("WhatsApp" if r.get("phone") else
+                       "Messenger" if r.get("facebook") else
+                       "Instagram DM" if r.get("instagram") else None)
             key = f"{r.get('name')}|{r.get('address')}"
             if channel and key not in mc_done:
                 mc_done.add(key)
-                manual_cards.append((i, d, None, channel))
+                digits = re.sub(r"\D", "", r.get("phone") or "")
+                if digits.startswith("0"):
+                    digits = "91" + digits[1:]
+                elif len(digits) == 10:
+                    digits = "91" + digits
+                wa_url = ("https://wa.me/" + digits + "?text="
+                          + urllib.parse.quote(d["message"])) \
+                    if channel == "WhatsApp" and digits else ""
+                pend[did] = {
+                    "meta": f"channel={channel} target="
+                            f"{r.get('phone') or r.get('facebook') or r.get('instagram')}",
+                    "body": d["message"], "chat": CHAT, "to": "",
+                    "channel": channel, "wa_url": wa_url,
+                    "lead": {"name": r.get("name"), "category": r.get("category"),
+                             "website": r.get("website"), "address": r.get("address"),
+                             "_src": r.get("_src", "")},
+                }
+                manual_cards.append((i, d, did, channel.lower().split()[0]))
 
     pend_path.write_text(json.dumps(pend))
     auto_path.write_text(json.dumps(auto_out))
@@ -241,50 +263,30 @@ def main(max_leads=10):
     mc_path.write_text(json.dumps(sorted(mc_done)))
     drafted_path.write_text(json.dumps(sorted(drafted)))
 
-    for i, d, did, channel in manual_cards:
+    for i, d, did, kind in manual_cards:
         r = d["lead"]
+        item = pend.get(did) or {}
         email = (r.get("email") or "").strip()
-        if did:
-            kb = json.dumps({"inline_keyboard": [
-                [{"text": "✅ Approve", "callback_data": f"ap:{did}"},
-                 {"text": "❌ Reject", "callback_data": f"rj:{did}"}],
-                [{"text": "🌐 Translate (GU/HI)",
-                  "callback_data": f"tr:{did}"}]]})
-            footer = "Approve = queues for email send."
-        elif channel:
-            kb = None
-            # 1-tap send: wa.me deep link opens WhatsApp with message ready
-            digits = re.sub(r"\D", "", r.get("phone") or "")
-            if digits.startswith("0"):
-                digits = "91" + digits[1:]
-            elif len(digits) == 10:
-                digits = "91" + digits
-            if channel.startswith("WhatsApp") and digits:
-                wa = ("https://wa.me/" + digits + "?text="
-                      + urllib.parse.quote(d["message"]))
-                footer = ("1-TAP SEND: open link -> WhatsApp opens with "
-                          "message ready -> press send.\n" + wa)
-            elif channel.startswith("Messenger") and r.get("facebook"):
-                footer = ("NO EMAIL - open page and DM them manually:\n"
-                          + r["facebook"])
-            else:
-                footer = (f"NO EMAIL FOUND - send via {channel} manually. "
-                          "Message below is ready to paste.")
-        else:
-            kb = None
-            footer = "AUTO-QUEUED for sending (no-website lead)."
-        lines_txt = "\n".join([
-            f"DRAFT #{i+1} - {r['name']} ({r.get('category','')})",
-            str(r.get('address','')),
-            f"Site: {r.get('website') or 'NONE'}",
-            f"To: {email or r.get('phone') or r.get('facebook','')}",
-            "",
-            d['message'][:1500],
-            "",
-            footer])
-        data = {"chat_id": CHAT, "text": lines_txt}
-        if kb:
-            data["reply_markup"] = kb
+        # compact card: name + location + contact, details via button
+        head = "\n".join([
+            f"{r.get('name','?')}",
+            f"{r.get('category','')} · {r.get('address','')}",
+            f"Site: {r.get('website') or 'NONE'} · "
+            f"{email or r.get('phone') or r.get('facebook') or ''}"])
+        rows = []
+        if kind == "whatsapp" and item.get("wa_url"):
+            rows.append([{"text": "💬 WhatsApp", "url": item["wa_url"]}])
+        if kind == "email":
+            rows.append([
+                {"text": "✅ Approve", "callback_data": f"ap:{did}"},
+                {"text": "❌ Skip", "callback_data": f"sk:{did}"}])
+        elif kind in ("whatsapp", "messenger", "instagram"):
+            rows.append([{"text": "❌ Skip", "callback_data": f"sk:{did}"}])
+        rows.append([
+            {"text": "📋 Details", "callback_data": f"dt:{did}"},
+            {"text": "🌐 Translate", "callback_data": f"tr:{did}"}])
+        data = {"chat_id": CHAT, "text": head[:4000],
+                "reply_markup": json.dumps({"inline_keyboard": rows})}
         try:
             urllib.request.urlopen(urllib.request.Request(
                 TG + "/sendMessage",
@@ -292,10 +294,11 @@ def main(max_leads=10):
             time.sleep(0.4)
         except Exception as e:
             print("tg send fail:", e)
-    n_appr = sum(1 for c in manual_cards if c[2])
-    n_chan = sum(1 for c in manual_cards if c[3])
+
+    n_appr = sum(1 for c in manual_cards if c[3] == "email")
+    n_chan = sum(1 for c in manual_cards if c[3] not in ("auto", "email"))
     print(f"Done: {auto_count} auto-queued | {n_appr} await approval "
-          f"| {n_chan} manual-channel drafts sent to Telegram.")
+          f"| {n_chan} channel cards | {len(manual_cards)} total cards.")
 
 if __name__ == "__main__":
     main(int(sys.argv[1]) if len(sys.argv) > 1 else 10)
