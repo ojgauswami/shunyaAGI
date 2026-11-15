@@ -45,7 +45,7 @@ TG = f"https://api.telegram.org/bot{ENV.get('TELEGRAM_BOT_TOKEN', '')}"
 CHAT = ENV.get("TELEGRAM_USER_ID", "")
 UA = {"User-Agent": "Mozilla/5.0"}
 
-MAX_FAMILY = 15
+MAX_FAMILY = 50
 
 JUNK_LOCAL = ("you@", "your@", "name@", "email@", "test@", "admin@",
               "info@company", "user@domain", "example", "sentry",
@@ -56,7 +56,7 @@ JUNK_LOCAL = ("you@", "your@", "name@", "email@", "test@", "admin@",
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 SEED_FAMILY = [
-    {"id": "boss", "name": "Shunya (Boss)", "role": "Orchestrates all agents",
+    {"id": "boss", "kingdom": "LEADDOMINION", "name": "Shunya (Boss)", "role": "Orchestrates all agents",
      "parent": None, "skills": ["strategy", "approval", "memory",
                                 "dispatch", "planning"],
      "tools": ["telegram", "kv-memory", "job-queue", "workflow-triggers"],
@@ -65,76 +65,76 @@ SEED_FAMILY = [
      "alias": "boss", "quota": "unlimited",
      "watches": [], "born": "origin", "reason": "system founder",
      "status": "active"},
-    {"id": "hunter", "name": "Lead Hunter", "role": "Scrapes 62 cities",
+    {"id": "hunter", "kingdom": "WILDSCAPE", "name": "Lead Hunter", "role": "Scrapes 62 cities",
      "parent": "boss", "skills": ["scrape", "audit", "score",
                                    "geo-expansion"],
      "tools": ["overpass-api", "google-places", "osm", "geo-json"],
      "permissions": ["scrape-any-city", "enqueue-jobs"],
      "senses": ["leads", "city-rotation"],
-     "alias": "hunter", "quota": "5000 leads/day",
+     "alias": "hunter", "quota": "unlimited",
      "watches": ["leads"], "born": "origin", "reason": "acquisition",
      "status": "active"},
-    {"id": "researcher", "name": "Researcher", "role": "Website audits",
+    {"id": "researcher", "kingdom": "DEEPWEB REALMS", "name": "Researcher", "role": "Website audits",
      "parent": "boss", "skills": ["audit", "pain-analysis",
                                    "competitor-scan"],
      "tools": ["http-fetch", "seo-check", "speed-test"],
      "permissions": ["fetch-public-web", "score-leads"],
      "senses": ["leads", "web-presence"],
-     "alias": "researcher", "quota": "2000 audits/day",
+     "alias": "researcher", "quota": "unlimited",
      "watches": ["leads"], "born": "origin", "reason": "qualification",
      "status": "active"},
-    {"id": "writer", "name": "Copywriter", "role": "Outreach messages",
+    {"id": "writer", "kingdom": "VERBAL EMPIRES", "name": "Copywriter", "role": "Outreach messages",
      "parent": "boss", "skills": ["copy", "personalization",
                                    "multi-language"],
      "tools": ["groq-llm", "tone-engine", "market-playbooks"],
      "permissions": ["draft", "rewrite", "localize"],
      "senses": ["drafts", "reply-tone"],
-     "alias": "writer", "quota": "500 drafts/day",
+     "alias": "writer", "quota": "unlimited",
      "watches": ["drafts"], "born": "origin", "reason": "messaging",
      "status": "active"},
-    {"id": "sender", "name": "Sender", "role": "Timezone-safe email",
+    {"id": "sender", "kingdom": "OUTREACH REALM", "name": "Sender", "role": "Timezone-safe email",
      "parent": "boss", "skills": ["smtp", "localtime-gate",
                                    "deliverability"],
      "tools": ["gmail-smtp", "timezone-db", "retry-logic"],
      "permissions": ["send-email", "queue-outbox", "pause-resume"],
      "senses": ["outbox", "windows", "bounces"],
-     "alias": "sender", "quota": "300 emails/day",
+     "alias": "sender", "quota": "unlimited",
      "watches": ["outbox"], "born": "origin", "reason": "delivery",
      "status": "active"},
-    {"id": "monitor", "name": "Reply Monitor", "role": "Inbox watch",
+    {"id": "monitor", "kingdom": "SIGNAL SPIRE", "name": "Reply Monitor", "role": "Inbox watch",
      "parent": "boss", "skills": ["imap", "alerting",
                                    "sentiment-scan"],
      "tools": ["gmail-imap", "telegram-alerts"],
      "permissions": ["read-inbox", "alert-boss"],
      "senses": ["replies", "bounce-signals"],
-     "alias": "monitor", "quota": "24/7 watch",
+     "alias": "monitor", "quota": "unlimited",
      "watches": ["replies"], "born": "origin", "reason": "response",
      "status": "active"},
-    {"id": "scout", "name": "Client Scout", "role": "Freelancer.com intel",
+    {"id": "scout", "kingdom": "FREELANCE FRONTIER", "name": "Client Scout", "role": "Freelancer.com intel",
      "parent": "boss", "skills": ["job-scan", "buyer-intel",
                                    "budget-filter"],
      "tools": ["freelancer-api", "rss", "regex-extract"],
      "permissions": ["scan-jobs", "rank-opportunities"],
      "senses": ["market-demand", "pricing-signals"],
-     "alias": "scout", "quota": "2 scans/day",
+     "alias": "scout", "quota": "unlimited",
      "watches": ["leads"], "born": "origin", "reason": "extra pipeline",
      "status": "active"},
-    {"id": "healer", "name": "Self-Heal", "role": "Immune system",
+    {"id": "healer", "kingdom": "SELF-REPAIR DOMAIN", "name": "Self-Heal", "role": "Immune system",
      "parent": "boss", "skills": ["diagnose", "repair", "learn",
                                    "reproduce"],
      "tools": ["kv-scan", "state-audit", "auto-fix", "family-registry"],
      "permissions": ["fix-data", "spawn-agents", "quarantine"],
      "senses": ["outbox", "drafts", "state", "corruption"],
-     "alias": "healer", "quota": "48 runs/day",
+     "alias": "healer", "quota": "unlimited",
      "watches": ["system"], "born": "origin", "reason": "self-defense",
      "status": "active"},
-    {"id": "dispatcher", "name": "Dispatcher", "role": "Executes boss jobs",
+    {"id": "dispatcher", "kingdom": "EXECUTION ZONE", "name": "Dispatcher", "role": "Executes boss jobs",
      "parent": "boss", "skills": ["job-queue", "scrape-exec",
                                    "result-report"],
      "tools": ["kv-jobs", "subprocess", "telegram-report"],
      "permissions": ["run-scrapes", "clear-jobs"],
      "senses": ["jobs", "queue-depth"],
-     "alias": "dispatcher", "quota": "96 runs/day",
+     "alias": "dispatcher", "quota": "unlimited",
      "watches": ["jobs"], "born": "origin", "reason": "agent freedom",
      "status": "active"},
 ]
@@ -222,10 +222,16 @@ def load_family():
         s = seed_by_id.get(a.get("id"))
         if not s:
             continue
-        for fld in ("tools", "permissions", "senses", "alias", "quota"):
+        for fld in ("tools", "permissions", "senses", "alias", "quota", "kingdom"):
             if fld not in a:
                 a[fld] = s.get(fld)
                 changed = True
+    # assign kingdoms to agents that lack them
+    KNOWN_KINGDOMS = ["LEADDOMINION","WILDSCAPE","DEEPWEB REALMS","VERBAL EMPIRES","OUTREACH REALM","SIGNAL SPIRE","FREELANCE FRONTIER","SELF-REPAIR DOMAIN","EXECUTION ZONE","FIXER DOMAINS"]
+    for i, a in enumerate(fam["agents"]):
+        if "kingdom" not in a:
+            a["kingdom"] = KNOWN_KINGDOMS[i % len(KNOWN_KINGDOMS)]
+            changed = True
     # ensure new origin agents exist
     have = {a["id"] for a in fam["agents"]}
     for s in SEED_FAMILY:
