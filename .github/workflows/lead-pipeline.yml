@@ -68,18 +68,39 @@ jobs:
                   "Ho Chi Minh City, Vietnam" \
                   "Sao Paulo, Brazil" "Mexico City, Mexico" \
                   "Nairobi, Kenya" "Tashkent, Uzbekistan")
+          # PARALLEL BATCH: each run scrapes 8 cities (mixed regions via stride)
+          # so ALL countries get covered every ~8 runs instead of one-at-a-time
           IDX=$(python -c "import json;print(json.load(open('state/campaign.json')).get('index',0))" 2>/dev/null || echo 0)
-          CITY="${CITIES[$((IDX % ${#CITIES[@]}))]}"
+          N=${#CITIES[@]}
+          BATCH=8
           CATS="dentist,lawyer,accountant,chiropractor,veterinary,salon,gym,restaurant,car_repair,pharmacy,car_wash,car_detailing,hospital,company,events,mall"
-          echo "Campaign city #$IDX: $CITY"
-          python agents/osm_scraper.py "$CITY" "$CATS"
-          echo "$CITY" > state/.campaign_city
+          STRIDE=$(( (N + BATCH - 1) / BATCH ))
+          ls leads/osm_*.csv 2>/dev/null | sort > state/.csv_before || true
+          for j in $(seq 0 $((BATCH-1))); do
+            CI=$(( (IDX + j * STRIDE) % N ))
+            CITY="${CITIES[$CI]}"
+            echo "=== Scraping $CITY (slot $j) ==="
+            python -X utf8 agents/osm_scraper.py "$CITY" "$CATS" || true
+            echo "$CITY" > "state/.campaign_city_$j"
+          done
+          echo "$IDX" > state/.campaign_index
 
-      - name: Audit websites & score leads (current city only)
+      - name: Audit websites & score leads (all cities scraped this run)
         run: |
-          LATEST=$(ls -t leads/osm_*.csv | head -1)
-          echo "Auditing: $LATEST"
-          python agents/research_lead.py "$LATEST"
+          comm -13 <(sort state/.csv_before 2>/dev/null || true) \
+                   <(ls leads/osm_*.csv | sort) > state/.csv_new || true
+          if [ -s state/.csv_new ]; then
+            while read -r f; do
+              [ -z "$f" ] && continue
+              echo "Auditing: $f"
+              python -X utf8 agents/research_lead.py "$f" || true
+            done < state/.csv_new
+          else
+            # same-name csv overwritten (city scraped before) -> audit latest anyway
+            LATEST=$(ls -t leads/osm_*.csv | head -1)
+            echo "Auditing: $LATEST"
+            python -X utf8 agents/research_lead.py "$LATEST" || true
+          fi
 
       - name: Hunt missing emails (site + web search)
         run: python agents/contact_finder.py 15
@@ -127,7 +148,7 @@ jobs:
                          "last_run": time.strftime("%Y-%m-%d")}
           stats_p.write_text(json.dumps(stats, indent=2))
           if n_leads:  # only advance city if scrape actually produced leads
-              camp["index"] = (camp.get("index", 0) + 1) % 62  # 46 original + 16 new high-budget intl
+              camp["index"] = (camp.get("index", 0) + 8) % 62  # 8 cities/run, 62 zones -> full cycle ~8 runs
           camp_p.write_text(json.dumps(camp))
           print(f"campaign -> next index {camp['index']}; {city}: {n_leads} leads, {hot} hot")
           EOF
