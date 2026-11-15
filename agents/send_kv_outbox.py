@@ -212,7 +212,7 @@ def main():
             msg = EmailMessage()
             msg["From"] = GMAIL_USER; msg["To"] = to
             msg["Subject"] = f"Quick question about {d.get('lead',{}).get('name','your business')}'s website"
-            body = d.get("body","").strip()
+            body = re.sub(r"^Subject:[^\n]*\n+", "", d.get("body","").strip())
             if "no thanks" not in body.lower():
                 body += ("\n\n—\nOm Puri · Shunya InfoTech · Ahmedabad\n"
                          "WhatsApp +91 93135 54995 · ojgauswami@zohomail.com\n"
