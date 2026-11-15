@@ -193,6 +193,7 @@ export default {
         ],
         recent: outbox.slice(-12).map(d => ({
           to: d.to, name: (d.lead && d.lead.name) || "?",
+          addr: (d.lead && (d.lead.address || d.lead._src)) || "",
           sent: !!d.sent, dead: !!d.dead,
           at: d.sent_at ? new Date(d.sent_at).toISOString().slice(0,16) : "" })),
         drafts,

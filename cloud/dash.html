@@ -148,6 +148,7 @@ th{color:var(--dim2);font-size:8px;letter-spacing:1.5px;text-transform:uppercase
   <button class="hbtn" id="b_sound" onclick="toggleSound()" title="Sound">🔊</button>
   <button class="hbtn" id="b_theme" onclick="cycleTheme()" title="Theme">🌙</button>
   <button class="hbtn" onclick="fs()" title="Fullscreen">⛶</button>
+  <button class="hbtn" id="b_live" onclick="toggleLive()" title="Live ops" style="background:#c0392b;color:#fff;border-color:#ff6a5a;font-weight:800">●</button>
  </div>
  <div class="live"><i></i><span id="clock">--:--</span></div>
 </div>
@@ -172,6 +173,21 @@ th{color:var(--dim2);font-size:8px;letter-spacing:1.5px;text-transform:uppercase
   <div id="v_mem" class="vw"><div id="mem"></div>
     <div class="notein"><input id="note" placeholder="Note for Sunny..."><button onclick="sendNote()">SEND</button></div>
   </div>
+</div>
+<!-- ===== LIVE MISSION CONTROL ===== -->
+<div id="liveview" style="display:none;position:fixed;inset:0;z-index:60;background:#03060f;overflow:hidden">
+ <div id="lmap" style="position:absolute;inset:0"></div>
+ <div style="position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;gap:10px;
+  padding:calc(10px + env(safe-area-inset-top)) 14px;background:linear-gradient(#03060fdd,#03060f00);pointer-events:none">
+  <img src="/logo.svg" style="width:32px;height:32px;border-radius:50%">
+  <b style="color:#ff5a4a;font-size:13px;letter-spacing:3px">LIVE OPS</b>
+  <span id="llive" style="color:#3fb950;font-size:10px;font-weight:700">● TRACKING</span>
+  <div style="flex:1"></div>
+  <span id="lstats" style="color:#8fa3c8;font-size:10px"></span>
+  <button onclick="toggleLive()" style="pointer-events:auto;background:#1a0d0d;border:1px solid #ff5a4a55;color:#ff8a7a;border-radius:9px;padding:7px 12px;font-family:inherit;font-size:11px;font-weight:800">✕ CLOSE</button>
+ </div>
+ <div id="lticker" style="position:absolute;left:0;right:0;bottom:0;z-index:5;padding:10px 14px calc(12px + env(safe-area-inset-bottom));
+  background:linear-gradient(transparent,#03060ff2);font-size:10px;color:#7d8aa5;line-height:1.7"></div>
 </div>
 <script>
 var AG=[],DATA={},SEL=null,cur='sys',AC=null,MUTED=false;
@@ -393,6 +409,131 @@ async function load(){
   document.getElementById('clock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   if(!sheet.classList.contains('hidden'))renderCurrent();
  }catch(e){document.querySelector('.live').style.color='#f85149';}
+}
+// ---------- LIVE MISSION CONTROL ----------
+var LIVE=false,LSEEN={},LCENT={},LPINS={},PACKETS=[],AGENTS_LIVE=[],LIVETICK=[];
+var CTRY_HINT=[['india','India'],['ahmedabad','India'],['mumbai','India'],['delhi','India'],['bengaluru','India'],['bangalore','India'],['pune','India'],['chennai','India'],['usa','USA'],['united states','USA'],['austin','USA'],['texas','USA'],['uk','UK'],['london','UK'],['united kingdom','UK'],['germany','Germany'],['berlin','Germany'],['netherlands','Netherlands'],['amsterdam','Netherlands'],['uae','UAE'],['dubai','UAE'],['abu dhabi','UAE'],['canada','Canada'],['toronto','Canada'],['australia','Australia'],['sydney','Australia'],['melbourne','Australia'],['qatar','Qatar'],['doha','Qatar'],['saudi','Saudi Arabia'],['riyadh','Saudi Arabia'],['singapore','Singapore'],['malaysia','Kuala Lumpur'],['kuala lumpur','Malaysia'],['indonesia','Jakarta'],['jakarta','Indonesia'],['philippines','Manila'],['manila','Philippines'],['vietnam','Ho Chi Minh'],['ho chi minh','Vietnam'],['brazil','Sao Paulo'],['sao paulo','Brazil'],['mexico','Mexico City'],['mexico city','Mexico'],['kenya','Nairobi'],['nairobi','Kenya'],['uzbekistan','Tashkent'],['tashkent','Uzbekistan']];
+function countryOf(t){t=(t||'').toLowerCase();for(var i=0;i<CTRY_HINT.length;i++)if(t.indexOf(CTRY_HINT[i][0])>=0)return CTRY_HINT[i][1];return 'India';}
+function liveProject(lat,lon,w,h){return{x:(lon+180)/360*w,y:(90-lat)/180*h};}
+function toggleLive(){
+ LIVE=!LIVE;document.getElementById('liveview').style.display=LIVE?'block':'none';
+ if(LIVE){initLive();SFX.open();startLivePoll();}
+ else{stopLivePoll();}
+}
+var LPT=null;
+function startLivePoll(){LPT=setInterval(liveTick,4000);liveTick();}
+function stopLivePoll(){if(LPT){clearInterval(LPT);LPT=null}}
+function initLive(){
+ var m=document.getElementById('lmap');m.innerHTML='';
+ // grid
+ for(var la=-60;la<=60;la+=30){var g=document.createElement('div');g.style.cssText='position:absolute;left:0;right:0;top:'+((90-la)/180*100)+'%;border-top:1px solid #1a3a6a55';m.appendChild(g);}
+ for(var lo=-180;lo<180;lo+=60){var g2=document.createElement('div');g2.style.cssText='position:absolute;top:0;bottom:0;left:'+((lo+180)/360*100)+'%;border-left:1px solid #1a3a6a55';m.appendChild(g2);}
+ // country pins from geo
+ LCENT={};(DATA.geo||[]).forEach(function(g){
+  if(!LCENT[g.country])LCENT[g.country]={lat:0,lon:0,n:0};
+  LCENT[g.country].lat+=g.lat;LCENT[g.country].lon+=g.lon;LCENT[g.country].n++;
+ });
+ Object.keys(LCENT).forEach(function(c){LCENT[c].lat/=LCENT[c].n;LCENT[c].lon/=LCENT[c].n;});
+ LPINS={};Object.keys(LCENT).forEach(function(c){
+  var p=document.createElement('div');p.className='lpin';p.id='pin_'+c;
+  p.style.cssText='position:absolute;width:12px;height:12px;margin:-6px;border-radius:50%;background:#3fb950;box-shadow:0 0 12px #3fb950;cursor:pointer;z-index:3';
+  p.title=c;m.appendChild(p);LPINS[c]=p;
+ });
+ // label layer
+ var lbl=document.createElement('div');lbl.id='llabels';lbl.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:2';m.appendChild(lbl);
+ // packet layer
+ var pl=document.createElement('div');pl.id='lpackets';pl.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:4';m.appendChild(pl);
+ // ambient agents
+ AGENTS_LIVE=[];
+ for(var i=0;i<4;i++){
+  var a=document.createElement('div');a.className='lagent';
+  a.style.cssText='position:absolute;width:8px;height:8px;border-radius:50%;background:#ffd76a;box-shadow:0 0 10px #ffd76a;z-index:4';
+  document.getElementById('lpackets').appendChild(a);
+  AGENTS_LIVE.push({el:a,t:Math.random(),from:null,to:null,speed:0.15+Math.random()*0.1});
+ }
+ layoutLive();window.addEventListener('resize',layoutLive);
+ LSEEN={};(DATA.recent||[]).forEach(function(r){if(r.sent)LSEEN[r.to+r.name]=1;});
+}
+function layoutLive(){
+ var m=document.getElementById('lmap');if(!m||!m.clientWidth)return;
+ var w=m.clientWidth,h=m.clientHeight;
+ Object.keys(LPINS).forEach(function(c){
+  var pt=liveProject(LCENT[c].lat,LCENT[c].lon,w,h);
+  LPINS[c].style.left=pt.x+'px';LPINS[c].style.top=pt.y+'px';
+ });
+ // labels
+ var lbl=document.getElementById('llabels');if(lbl)lbl.innerHTML=Object.keys(LPINS).map(function(c){
+  var pt=liveProject(LCENT[c].lat,LCENT[c].lon,w,h);
+  return '<div style="position:absolute;left:'+(pt.x+10)+'px;top:'+(pt.y-4)+'px;font-size:8px;color:#3fb95099;white-space:nowrap">'+c+'</div>';}).join('');
+}
+function liveTick(){
+ fetch('/dash/api',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+  DATA=d;
+  if(!LIVE)return;
+  if(!LPINS[Object.keys(LPINS)[0]]&&d.geo){}
+  // stats
+  var sentN=(d.recent||[]).filter(function(r){return r.sent}).length;
+  document.getElementById('lstats').textContent='SENT '+d.sent+' · QUEUED '+d.pending+' · LEADS '+((d.stats||{}).total_leads||0);
+  // new sent -> packets
+  (d.recent||[]).forEach(function(r){
+   var key=r.to+r.name;
+   if(r.sent&&!LSEEN[key]){
+    LSEEN[key]=1;
+    var ctry=countryOf(r.addr+' '+r.name+' '+r.to);
+    if(LCENT[ctry])spawnPacket(ctry,r.name||r.to,'SENT');
+    LIVETICK.unshift('✈ '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' → '+ctry+' · '+(r.name||r.to));
+    if(LIVETICK.length>8)LIVETICK.pop();
+    document.getElementById('lticker').innerHTML=LIVETICK.map(function(t){return '<div>'+t+'</div>'}).join('');
+    SFX.send();
+   }else if(!r.sent&&!r.dead&&!LSEEN[key]){
+    LSEEN[key]=1;
+    var c2=countryOf(r.addr+' '+r.name+' '+r.to);
+    if(LCENT[c2])spawnPacket(c2,r.name||r.to,'QUEUED',true);
+   }
+  });
+  // ambient agents move
+  var m=document.getElementById('lmap'),w=m.clientWidth,h=m.clientHeight;
+  AGENTS_LIVE.forEach(function(ag){
+   if(!ag.from){pickAgentRoute(ag,w,h);return}
+   ag.t+=ag.speed*0.016*4;
+   if(ag.t>=1){ag.t=0;ag.from=ag.to;ag.to=null;pickAgentRoute(ag,w,h);return}
+   var p0=liveProject(ag.from.lat,ag.from.lon,w,h),p1=liveProject(ag.to.lat,ag.to.lon,w,h);
+   var cx=(p0.x+p1.x)/2,cy=Math.min(p0.y,p1.y)-60;
+   var t=ag.t,x=(1-t)*(1-t)*p0.x+2*(1-t)*t*cx+t*t*p1.x,y=(1-t)*(1-t)*p0.y+2*(1-t)*t*cy+t*t*p1.y;
+   ag.el.style.left=x+'px';ag.el.style.top=y+'px';
+  });
+ }).catch(function(){});
+}
+function pickAgentRoute(ag,w,h){
+ var cs=Object.keys(LCENT);if(cs.length<2)return;
+ var c1=cs[Math.floor(Math.random()*cs.length)],c2=cs[Math.floor(Math.random()*cs.length)];
+ ag.from=LCENT[c1];ag.to=LCENT[c2];ag.t=0;
+}
+function spawnPacket(ctry,label,status,ghost){
+ var m=document.getElementById('lpackets'),w=m.clientWidth,h=m.clientHeight;
+ var from=LCENT['India']||Object.values(LCENT)[0],to=LCENT[ctry];
+ var p0=liveProject(from.lat,from.lon,w,h),p1=liveProject(to.lat,to.lon,w,h);
+ var cx=(p0.x+p1.x)/2,cy=Math.min(p0.y,p1.y)-80;
+ var el=document.createElement('div');
+ el.style.cssText='position:absolute;width:10px;height:10px;margin:-5px;border-radius:50%;z-index:6;'+
+  'background:'+(ghost?'#8fa3c8':'#ffd76a')+';box-shadow:0 0 14px '+(ghost?'#8fa3c8':'#ffd76a')+';'+
+  'display:flex;align-items:center;justify-content:center;font-size:0;color:#fff';
+ el.textContent='✈';el.style.fontSize='9px';
+ m.appendChild(el);
+ var start=performance.now(),dur=2600;
+ function frame(now){
+  var t=Math.min((now-start)/dur,1),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+  var x=(1-e)*(1-e)*p0.x+2*(1-e)*e*cx+e*e*p1.x,y=(1-e)*(1-e)*p0.y+2*(1-e)*e*cy+e*e*p1.y;
+  el.style.left=x+'px';el.style.top=y+'px';
+  // trail
+  if(!ghost&&Math.random()<0.5){var tr=document.createElement('div');tr.style.cssText='position:absolute;width:3px;height:3px;border-radius:50%;background:#ffd76a88;left:'+(x-1)+'px;top:'+(y-1)+'px';m.appendChild(tr);setTimeout(function(){tr.remove()},800);}
+  if(t<1)requestAnimationFrame(frame);else{
+   // arrival flash on pin
+   var pin=LPINS[ctry];if(pin){pin.style.transform='scale(2.4)';pin.style.background='#fff';setTimeout(function(){pin.style.transform='';pin.style.background='#3fb950'},500);}
+   el.remove();
+  }
+ }
+ requestAnimationFrame(frame);
 }
 load();setInterval(load,20000);
 </script>
