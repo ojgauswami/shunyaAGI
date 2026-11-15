@@ -1,0 +1,7 @@
+name = "sunny-agi"
+compatibility_date = "2026-11-13"
+main = "worker.js"
+
+kv_namespaces = [
+  { binding = "KV", id = "29ced28022894f089f47dd59f951ad94" }
+]

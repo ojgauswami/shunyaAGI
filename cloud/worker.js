@@ -31,6 +31,31 @@ export default {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "public, max-age=300" } });
     }
+    // live ops dashboard — plain HTML, no frameworks
+    if (request.method === "GET" && url.pathname === "/dash") {
+      return new Response(DASH_HTML, { headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store" } });
+    }
+    if (request.method === "GET" && url.pathname === "/dash/api") {
+      const outbox = (await env.KV.get("outbox", "json")) || [];
+      const recipients = (await env.KV.get("recipients", "json")) || [];
+      const stats = (await env.KV.get("stats", "json")) || {};
+      const memory = (await env.KV.get("memory", "text")) || "";
+      const sent = outbox.filter(d => d.sent).length;
+      const pending = outbox.filter(d => !d.sent && !d.dead).length;
+      const dead = outbox.filter(d => d.dead).length;
+      return new Response(JSON.stringify({
+        outbox_total: outbox.length, sent, pending, dead,
+        recipients: recipients.length, stats, memory: memory.slice(-2000),
+        recent: outbox.slice(-12).map(d => ({
+          to: d.to, name: (d.lead && d.lead.name) || "?",
+          sent: !!d.sent, dead: !!d.dead,
+          at: d.sent_at ? new Date(d.sent_at).toISOString().slice(0,16) : "" })),
+        ts: Date.now(),
+      }), { headers: { "Content-Type": "application/json",
+        "Access-Control-Allow-Origin": "*" } });
+    }
     if (request.method === "GET") return new Response("Sunny online");
 
     // webhook secret check (Telegram sends ?secret_token=)
@@ -42,6 +67,40 @@ export default {
     return new Response("ok");
   }
 };
+
+const DASH_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shunya Ops</title><style>
+body{background:#0d1117;color:#c9d1d9;font-family:monospace;margin:0;padding:16px}
+h1{color:#58a6ff;font-size:20px}h2{color:#8b949e;font-size:14px;margin:18px 0 6px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:12px;margin:8px 0}
+.num{font-size:28px;color:#3fb950}.warn{color:#d29922}.bad{color:#f85149}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:6px;border-bottom:1px solid #21262d;text-align:left}
+#log{white-space:pre-wrap;font-size:12px;color:#8b949e}
+button{background:#238636;color:#fff;border:0;border-radius:6px;padding:8px 14px;font-family:monospace}
+</style></head><body>
+<h1>⚡ SHUNYA OPS</h1>
+<div id="cards"></div>
+<h2>Recent outbox</h2><div class=card><table id="ob"></table></div>
+<h2>Agent memory</h2><div class=card id="mem"></div>
+<script>
+async function load(){
+ try{
+  const d=await(await fetch('/dash/api')).json();
+  document.getElementById('cards').innerHTML=
+   '<div class=card>Emails sent: <span class=num>'+d.sent+'</span> · Pending: <span class="num warn">'+d.pending+'</span> · Dead: <span class="num bad">'+d.dead+'</span></div>'+
+   '<div class=card>Prospects contacted: <span class=num>'+d.recipients+'</span></div>'+
+   (d.stats?Object.entries(d.stats).map(([k,v])=>'<div class=card>'+k+': <b>'+JSON.stringify(v)+'</b></div>').join(''):'');
+  document.getElementById('mem').textContent=d.memory||'(empty)';
+  document.getElementById('ob').innerHTML='<tr><th>To</th><th>Business</th><th>Status</th><th>When</th></tr>'+
+   d.recent.map(r=>'<tr><td>'+r.to+'</td><td>'+r.name+'</td><td>'+
+    (r.sent?'<span class=num>sent</span>':r.dead?'<span class="num bad">dead</span>':'<span class="num warn">queued</span>')+
+    '</td><td>'+r.at+'</td></tr>').join('');
+ }catch(e){document.getElementById('cards').innerHTML='<div class=card class=bad>API error</div>'}
+}
+load();setInterval(load,30000);
+</script></body></html>`;
 
 async function tg(env, method, body) {
   const r = await fetch(`https://api.telegram.org/bot${env.TG_TOKEN}/${method}`, {
