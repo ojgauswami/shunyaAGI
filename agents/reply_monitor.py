@@ -203,7 +203,16 @@ def main():
             if not frm_addr or frm_addr == GMAIL_USER:
                 continue
             is_recip = frm_addr in recips
-            external = not any(frag in frm_addr for frag in AUTO_DOMAINS)
+            # domain-aware junk check — "x.com" must not kill "dentalx.com"
+            local, _, domain = frm_addr.partition("@")
+            junk_domain = any(
+                domain == f.lstrip("@") or domain.endswith("." + f.lstrip("@"))
+                for f in AUTO_DOMAINS if "." in f)
+            junk_local = any(
+                (local == f.rstrip("@")) or
+                (len(f.rstrip("@")) > 5 and local.startswith(f.rstrip("@")))
+                for f in AUTO_DOMAINS if "." not in f)
+            external = not (junk_domain or junk_local)
             # if we know recipients, only they count; else any human sender
             if recips and not is_recip:
                 continue
@@ -213,7 +222,7 @@ def main():
             subject = dec_header(msg.get("Subject"))
             snippet = body_text(msg)
             replies.append({
-                "msg_id": msgid, "from": frm_addr, "at": time_now(),
+                "msg_id": msgid, "from": frm_addr, "at": time.time(),
                 "subject": subject, "snippet": snippet, "lead": lead,
             })
             seen.add(msgid)

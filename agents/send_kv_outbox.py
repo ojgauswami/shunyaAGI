@@ -57,7 +57,7 @@ COUNTRY_TZ = {
 
 def lead_tz(lead):
     text = " ".join(str(lead.get(k, "")) for k in
-                    ("address", "name", "website")).lower()
+                    ("address", "name", "website", "_src")).lower()
     for city, tz in CITY_TZ.items():
         if city in text:
             return tz

@@ -87,6 +87,7 @@ def main(max_leads=10):
     for fp in files:
         for line in fp.read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
+            r["_src"] = fp.stem.lower()  # e.g. osm_ahmedabad__gujarat__india
             has_contact = (r.get("email") or r.get("phone")
                            or r.get("facebook") or r.get("instagram"))
             if r.get("score", 0) >= 4 and has_contact:
@@ -105,9 +106,14 @@ def main(max_leads=10):
         pitch = ("NO WEBSITE — pitch type B" if not r.get("website")
                  else f"WEBSITE PROBLEMS: {'; '.join(r['findings'][:3])}")
         # India leads get INR pricing + WhatsApp-friendly angle
-        is_india = ("+91" in (r.get("phone") or "")
+        is_india = ("india" in (r.get("_src") or "")
+                    or "ahmedabad" in (r.get("_src") or "")
+                    or "gandhinagar" in (r.get("_src") or "")
+                    or "delhi" in (r.get("_src") or "")
+                    or "mumbai" in (r.get("_src") or "")
+                    or "+91" in (r.get("phone") or "")
                     or "india" in (r.get("address") or "").lower()
-                    or r.get("address", "") .strip().startswith(
+                    or r.get("address", "").strip().startswith(
                         ("Ahmedabad", "Delhi", "Mumbai", "Bangalore",
                          "Bengaluru", "Pune", "Chennai", "Hyderabad",
                          "Kolkata", "Gurgaon", "Gurugram", "Noida")))
@@ -198,7 +204,8 @@ def main(max_leads=10):
             auto_out.append({
                 "to": email, "body": d["message"], "auto": True,
                 "lead": {"name": r.get("name"), "category": r.get("category"),
-                         "website": "", "address": r.get("address")},
+                         "website": "", "address": r.get("address"),
+                         "_src": r.get("_src", "")},
                 "queued_at": time.time()})
             emailed.add(email)
             auto_count += 1
@@ -211,7 +218,8 @@ def main(max_leads=10):
                 "body": d["message"], "chat": CHAT,
                 "to": email,
                 "lead": {"name": r.get("name"), "category": r.get("category"),
-                         "website": r.get("website"), "address": r.get("address")},
+                         "website": r.get("website"), "address": r.get("address"),
+                         "_src": r.get("_src", "")},
             }
             manual_cards.append((i, d, did, None))
         else:

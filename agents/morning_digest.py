@@ -56,8 +56,16 @@ def main():
 
     recipients = kv_get("recipients") or []
     replied = load("replied.json", [])
-    replies_24h = [r for r in replied
-                   if (r.get("at") or 0) > day_ago / 1000]
+
+    def _ts(v):
+        # tolerate epoch float/int AND old ISO-string format
+        if isinstance(v, (int, float)):
+            return v
+        try:
+            return datetime.fromisoformat(str(v)).timestamp()
+        except Exception:
+            return 0
+    replies_24h = [r for r in replied if _ts(r.get("at")) > day_ago / 1000]
     drafted = load("drafted.json", [])
     auto_pending = load("auto_outbox.json", [])
     pend_drafts = load("drafts.json", {})
