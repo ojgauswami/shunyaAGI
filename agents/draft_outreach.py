@@ -61,7 +61,7 @@ B) NO WEBSITE: open with the fact they have NO website — they rely on
 Rules for both:
 - Max 90 words. Plain text, no markdown, max 1 emoji.
 - ONE specific observation, loss-framed cost, risk-reversed offer, one CTA.
-- Sign as "Daniel" (Shunya Studio). Always end with contact line:
+- Sign as "Om Puri" (Shunya InfoTech). Always end with contact line:
   "WhatsApp +91 93135 54995" and "ojgauswami@zohomail.com" on separate
   short lines so prospects can reach on their preferred channel.
   Human founder tone, never salesy, never lie, no fake familiarity.
@@ -253,8 +253,23 @@ def main(max_leads=10):
             footer = "Approve = queues for email send."
         elif channel:
             kb = None
-            footer = (f"NO EMAIL FOUND - send via {channel} manually. "
-                      "Message below is ready to paste.")
+            # 1-tap send: wa.me deep link opens WhatsApp with message ready
+            digits = re.sub(r"\D", "", r.get("phone") or "")
+            if digits.startswith("0"):
+                digits = "91" + digits[1:]
+            elif len(digits) == 10:
+                digits = "91" + digits
+            if channel.startswith("WhatsApp") and digits:
+                wa = ("https://wa.me/" + digits + "?text="
+                      + urllib.parse.quote(d["message"]))
+                footer = ("1-TAP SEND: open link -> WhatsApp opens with "
+                          "message ready -> press send.\n" + wa)
+            elif channel.startswith("Messenger") and r.get("facebook"):
+                footer = ("NO EMAIL - open page and DM them manually:\n"
+                          + r["facebook"])
+            else:
+                footer = (f"NO EMAIL FOUND - send via {channel} manually. "
+                          "Message below is ready to paste.")
         else:
             kb = None
             footer = "AUTO-QUEUED for sending (no-website lead)."

@@ -49,7 +49,7 @@ def main():
             msg["Subject"] = subject_for(d)
             body = d["body"].strip()
             if "unsubscribe" not in body.lower() and "stop" not in body.lower():
-                body += ("\n\n—\nShunya Studio · Ahmedabad\n"
+                body += ("\n\n—\nShunya InfoTech · Ahmedabad\n"
                          "If this isn't relevant, just reply 'no thanks' "
                          "and I won't email again.")
             msg.set_content(body)

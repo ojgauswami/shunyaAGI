@@ -70,7 +70,7 @@ bumping a cold email sent 2 days ago with no reply. Rules:
 - One soft CTA: "worth a quick look?" style — never pushy.
 - Same anti-spam rules: no "free", "guarantee", "act now", no CAPS,
   no !!! — must read like a real person typed it.
-- Sign as "Daniel" (Shunya Studio) with contact lines:
+- Sign as "Om Puri" (Shunya InfoTech) with contact lines:
   WhatsApp +91 93135 54995 and ojgauswami@zohomail.com."""
 
 

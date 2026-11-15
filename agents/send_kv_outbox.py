@@ -180,7 +180,7 @@ def main():
             msg["Subject"] = f"Quick question about {d.get('lead',{}).get('name','your business')}'s website"
             body = d.get("body","").strip()
             if "no thanks" not in body.lower():
-                body += ("\n\n—\nDaniel · Shunya Studio · Ahmedabad\n"
+                body += ("\n\n—\nOm Puri · Shunya InfoTech · Ahmedabad\n"
                          "WhatsApp +91 93135 54995 · ojgauswami@zohomail.com\n"
                          "If this isn't relevant, reply 'no thanks' "
                          "and I won't email again.")
