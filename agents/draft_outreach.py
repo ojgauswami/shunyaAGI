@@ -232,9 +232,10 @@ def main(max_leads=10):
         valid_email = bool(re.match(r"^[\w.+-]+@[\w-]+\.[\w.]+$", email))
         already = email in emailed or email in dnc
 
-        # RULE: no website + valid email + not contacted -> AUTO queue
-        #       has website OR no email -> manual Telegram approval
-        is_auto = (not has_site) and valid_email and not already
+        # RULE: valid email + not contacted -> AUTO queue (FULL AUTO mode —
+        #       boss opted out of manual approval for ALL email outreach)
+        #       no email -> manual Telegram channel card
+        is_auto = valid_email and not already
 
         did = f"pipe_{int(time.time())}_{i}"
         # differentiator: live homepage preview for EVERY lead
@@ -244,7 +245,7 @@ def main(max_leads=10):
             auto_out.append({
                 "to": email, "body": d["message"], "auto": True,
                 "lead": {"name": r.get("name"), "category": r.get("category"),
-                         "website": "", "address": r.get("address"),
+                         "website": r.get("website", ""), "address": r.get("address"),
                          "_src": r.get("_src", "")},
                 "queued_at": time.time()})
             emailed.add(email)
@@ -254,7 +255,7 @@ def main(max_leads=10):
                 "body": d["message"], "chat": CHAT, "to": email,
                 "preview": preview_url,
                 "lead": {"name": r.get("name"), "category": r.get("category"),
-                         "website": "", "address": r.get("address"),
+                         "website": r.get("website", ""), "address": r.get("address"),
                          "_src": r.get("_src", "")}}
             manual_cards.append((i, d, did, "auto"))
         elif valid_email:
