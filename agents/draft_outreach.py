@@ -85,9 +85,15 @@ B) NO WEBSITE: open with the fact they have NO website — they rely on
 Rules for both:
 - Max 90 words. Plain text, no markdown, max 1 emoji.
 - ONE specific observation, loss-framed cost, risk-reversed offer, one CTA.
-- The CTA is a DEMO OFFER: invite them to say yes and you'll build a
-  quick free demo/mockup of THEIR business website so they can see it
-  before paying. Never send links or previews unprompted.
+- The CTA is a CONSULTATIVE QUESTION, not a command. End by asking
+  their opinion — e.g. "Don't you think seeing a quick preview would
+  make it easier to decide?" or "Would a demo of your site be useful?"
+  This makes them feel like the expert choosing, not a buyer being
+  sold to — it lifts reply rates. Vary the phrasing every time, never
+  reuse the same question. Never send links or previews unprompted.
+- A short P.S. line after the signature is allowed and encouraged —
+  one curious question or a small honest detail (e.g. "P.S. I build
+  these in about a week, so there's no long wait either way.")
 - Sign as "Om Puri" (Shunya InfoTech). Always end with contact line:
   "WhatsApp +91 93135 54995" and "ojgauswami@zohomail.com" on separate
   short lines so prospects can reach on their preferred channel.
@@ -278,11 +284,12 @@ def main(max_leads=10):
                     digits = "91" + digits
                 wa_msg = d["message"]
                 if preview_url:
-                    # don't auto-send the preview — offer a demo instead;
-                    # link stays in Details card if boss wants to share it
-                    wa_msg += ("\n\nIf you're open to it, I can put "
-                               "together a quick demo of what your "
-                               "website could look like — just say yes.")
+                    # don't auto-send the preview — ask their opinion
+                    # instead (consultative close lifts replies);
+                    # link stays in Details card if boss wants it
+                    wa_msg += ("\n\nWould you be open to seeing a "
+                               "quick preview of what your site could "
+                               "look like? Happy to put one together.")
                 wa_url = ("https://wa.me/" + digits + "?text="
                           + urllib.parse.quote(wa_msg)) \
                     if channel == "WhatsApp" and digits else ""
