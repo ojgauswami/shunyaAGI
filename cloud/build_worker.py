@@ -46,6 +46,15 @@ export default {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "public, max-age=300" } });
     }
+    // PNG app icons (from KV — Android home screen needs raster)
+    if (request.method === "GET" && url.pathname.startsWith("/icon-")) {
+      const size = url.pathname.slice(6, 9); // "192" from /icon-192.png
+      const buf = await env.KV.get("logo:" + size, { type: "arrayBuffer" });
+      if (!buf) return new Response("not found", { status: 404 });
+      return new Response(buf, { headers: {
+        "Content-Type": "image/png",
+        "Cache-Control": "public, max-age=86400" } });
+    }
 // logo — public asset
     if (request.method === "GET" && url.pathname === "/logo.svg") {
       return new Response(LOGO_SVG, { headers: {
