@@ -6,7 +6,9 @@
 <meta name="theme-color" content="#04060d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="manifest" href='data:application/manifest+json,{"name":"Shunya Ops","short_name":"Shunya","display":"standalone","background_color":"%2304060d","theme_color":"%2304060d","start_url":"/dash"}'>
+<link rel="manifest" href='data:application/manifest+json,{"name":"Shunya Ops","short_name":"Shunya","display":"standalone","background_color":"%2304060d","theme_color":"%2304060d","start_url":"/dash","icons":[{"src":"/logo.svg","sizes":"any","type":"image/svg+xml"}]}'>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/logo.svg">
 <title>Shunya Ops</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -87,7 +89,7 @@ th{color:#5b6b8c;font-size:8px;letter-spacing:1.5px;text-transform:uppercase}
 </head>
 <body>
 <div id="neb"></div><div id="stars"></div>
-<div class="hdr"><b>⚡ SHUNYA OPS</b><div class="live"><i></i><span id="clock">--:--</span></div></div>
+<div class="hdr"><img src="/logo.svg" style="width:34px;height:34px;border-radius:50%;filter:drop-shadow(0 0 10px #ff8c42aa)" onclick="pick('core')"><b>SHUNYA OPS</b><div class="live"><i></i><span id="clock">--:--</span></div></div>
 <div id="sys"><div id="sun" onclick="pick('core')">SHUNYA<br>CORE</div></div>
 <div id="sheet" class="hidden">
   <div class="grab"></div>

@@ -46,6 +46,38 @@ export default {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "public, max-age=300" } });
     }
+// logo — public asset
+    if (request.method === "GET" && url.pathname === "/logo.svg") {
+      return new Response(LOGO_SVG, { headers: {
+        "Content-Type": "image/svg+xml",
+        "Cache-Control": "public, max-age=86400" } });
+    }
+    // dashboard auth — login page + gate
+    if (url.pathname === "/dash/login") {
+      if (request.method === "POST") {
+        try {
+          const b = await request.json();
+          if (env.DASH_PASS && b.pass === env.DASH_PASS) {
+            const exp = Date.now() + 30 * 86400000;
+            const sig = await hmac(env, "dash|" + exp);
+            const val = exp + "." + sig;
+            return new Response(JSON.stringify({ ok: true }), {
+              headers: { "Content-Type": "application/json",
+                "Set-Cookie": "sunauth=" + val + "; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax" } });
+          }
+        } catch (e) {}
+        return new Response(JSON.stringify({ ok: false, error: "wrong passcode" }),
+          { status: 401, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(LOGIN_HTML, { headers: {
+        "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+    }
+    if (url.pathname.startsWith("/dash") && !(await authed(request, env))) {
+      if (request.method === "GET")
+        return new Response(null, { status: 302, headers: { Location: "/dash/login" } });
+      return new Response(JSON.stringify({ ok: false, error: "auth required" }),
+        { status: 401, headers: { "Content-Type": "application/json" } });
+    }
     // live ops dashboard — plain HTML, no frameworks
     if (request.method === "GET" && url.pathname === "/dash") {
       return new Response(DASH_HTML, { headers: {
@@ -167,6 +199,112 @@ export default {
 };
 
 const DASH_HTML = __DASH_HTML__;
+
+async function hmac(env, msg) {
+  const key = await crypto.subtle.importKey("raw",
+    new TextEncoder().encode(env.WEBHOOK_SECRET || "sunny"),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(msg));
+  return btoa(String.fromCharCode.apply(null, new Uint8Array(sig)))
+    .split("+").join("-").split("/").join("_").replace(/=+$/, "");
+}
+
+async function authed(request, env) {
+  if (!env.DASH_PASS) return false;  // no pass set -> dashboard locked
+  const cookie = request.headers.get("cookie") || "";
+  const m = cookie.match(/sunauth=(\d+)\.([A-Za-z0-9_-]+)/);
+  if (!m) return false;
+  const exp = parseInt(m[1], 10);
+  if (exp < Date.now()) return false;
+  const expect = await hmac(env, "dash|" + exp);
+  return m[2] === expect;
+}
+
+const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs>
+<radialGradient id="bg" cx="50%" cy="42%" r="65%">
+<stop offset="0%" stop-color="#1a1430"/><stop offset="100%" stop-color="#0a0812"/></radialGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0%" stop-color="#ffe9a8"/><stop offset="45%" stop-color="#f5b942"/>
+<stop offset="100%" stop-color="#c46a12"/></linearGradient>
+<linearGradient id="gold2" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0%" stop-color="#ffd76a"/><stop offset="100%" stop-color="#8a4a08"/></linearGradient>
+<filter id="glow"><feGaussianBlur stdDeviation="2.2" result="b"/>
+<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<circle cx="100" cy="100" r="96" fill="url(#bg)"/>
+<circle cx="100" cy="100" r="92" fill="none" stroke="url(#gold2)" stroke-width="2.5"/>
+<circle cx="100" cy="100" r="86" fill="none" stroke="#f5b942" stroke-width="0.8" stroke-dasharray="3 5" opacity="0.7"/>
+<g filter="url(#glow)">
+<!-- crown: ten flame peaks = ten heads -->
+<path d="M100 22 L108 44 L100 38 L92 44 Z" fill="url(#gold)"/>
+<path d="M100 22 L112 40 L106 36 L100 30 L94 36 L88 40 Z" fill="none" stroke="url(#gold)" stroke-width="1.4"/>
+<g fill="url(#gold)">
+<path d="M52 62 Q46 30 62 20 Q56 42 66 54 Z"/>
+<path d="M148 62 Q154 30 138 20 Q144 42 134 54 Z"/>
+<path d="M70 46 Q70 26 84 22 Q78 36 82 48 Z"/>
+<path d="M130 46 Q130 26 116 22 Q122 36 118 48 Z"/>
+</g>
+<path d="M58 60 Q52 34 64 26 M142 60 Q148 34 136 26" stroke="url(#gold)" stroke-width="2" fill="none"/>
+<!-- face -->
+<path d="M60 78 Q60 138 100 142 Q140 138 140 78 Q140 118 100 120 Q60 118 60 78 Z" fill="url(#gold)"/>
+<path d="M64 84 Q100 74 136 84 L136 96 Q100 88 64 96 Z" fill="#8a4a08" opacity="0.55"/>
+<!-- third eye -->
+<ellipse cx="100" cy="66" rx="7" ry="4.5" fill="#ffe9a8"/>
+<circle cx="100" cy="66" r="2.6" fill="#a8230a"/>
+<!-- eyes -->
+<path d="M74 92 Q82 86 90 92" stroke="#3a1c00" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+<path d="M110 92 Q118 86 126 92" stroke="#3a1c00" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+<circle cx="82" cy="96" r="3" fill="#3a1c00"/><circle cx="118" cy="96" r="3" fill="#3a1c00"/>
+<!-- brows fierce -->
+<path d="M70 82 L94 88 M130 82 L106 88" stroke="#3a1c00" stroke-width="3" stroke-linecap="round"/>
+<!-- nose + mustache -->
+<path d="M100 98 L97 112 L103 112" stroke="#3a1c00" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M100 116 Q88 112 80 118 Q90 124 100 120 Q110 124 120 118 Q112 112 100 116 Z" fill="#3a1c00"/>
+<!-- earrings + necklace beads -->
+<circle cx="58" cy="104" r="4" fill="url(#gold2)"/><circle cx="142" cy="104" r="4" fill="url(#gold2)"/>
+<g fill="#ffe9a8"><circle cx="76" cy="132" r="2.4"/><circle cx="86" cy="136" r="2.4"/><circle cx="96" cy="138" r="2.4"/><circle cx="106" cy="138" r="2.4"/><circle cx="116" cy="136" r="2.4"/><circle cx="126" cy="132" r="2.4"/></g>
+<!-- side flames -->
+<path d="M44 96 Q34 104 40 118 Q36 108 48 104 Z" fill="url(#gold)" opacity="0.9"/>
+<path d="M156 96 Q166 104 160 118 Q164 108 152 104 Z" fill="url(#gold)" opacity="0.9"/>
+</g>
+<text x="100" y="176" text-anchor="middle" fill="#f5b942" font-size="11" letter-spacing="4" font-family="monospace" opacity="0.9">SHUNYA</text>
+</svg>`;
+
+const LOGIN_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#04060d">
+<title>Shunya Ops — Login</title><style>
+body{background:#04060d;color:#dbe4f0;font-family:-apple-system,Menlo,monospace;height:100vh;margin:0;
+ display:flex;align-items:center;justify-content:center;flex-direction:column}
+.logo{width:120px;height:120px;margin-bottom:18px;filter:drop-shadow(0 0 24px #ff8c42aa)}
+h1{font-size:18px;letter-spacing:4px;color:#8fd0ff;margin:0 0 24px}
+form{display:flex;flex-direction:column;gap:10px;width:240px}
+input{background:#0d1526;border:1px solid #22304d;border-radius:10px;padding:13px;color:#dbe4f0;
+ font-family:inherit;font-size:14px;text-align:center;outline:none;letter-spacing:2px}
+input:focus{border-color:#58a6ff;box-shadow:0 0 12px #58a6ff33}
+button{background:linear-gradient(135deg,#1d3a5f,#16324f);border:1px solid #58a6ff;color:#8fd0ff;
+ border-radius:10px;padding:12px;font-family:inherit;font-size:12px;font-weight:800;letter-spacing:2px}
+.err{color:#f85149;font-size:11px;min-height:14px;text-align:center}
+.sub{color:#5b6b8c;font-size:10px;margin-top:20px;letter-spacing:1px}
+</style></head><body>
+<img class="logo" src="/logo.svg" alt="Shunya">
+<h1>SHUNYA OPS</h1>
+<form onsubmit="return doLogin(event)">
+ <input id="p" type="password" placeholder="PASSCODE" autocomplete="off">
+ <button type="submit">UNLOCK</button>
+ <div class="err" id="e"></div>
+</form>
+<div class="sub">AUTHORIZED PERSONNEL ONLY</div>
+<script>
+async function doLogin(ev){
+ ev.preventDefault();
+ var r=await fetch('/dash/login',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({pass:document.getElementById('p').value})});
+ if(r.ok){location.href='/dash'}else{document.getElementById('e').textContent='Wrong passcode'}
+ return false;
+}
+</script></body></html>`;
 
 async function tg(env, method, body) {
   const r = await fetch(`https://api.telegram.org/bot${env.TG_TOKEN}/${method}`, {
