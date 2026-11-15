@@ -85,6 +85,9 @@ B) NO WEBSITE: open with the fact they have NO website — they rely on
 Rules for both:
 - Max 90 words. Plain text, no markdown, max 1 emoji.
 - ONE specific observation, loss-framed cost, risk-reversed offer, one CTA.
+- The CTA is a DEMO OFFER: invite them to say yes and you'll build a
+  quick free demo/mockup of THEIR business website so they can see it
+  before paying. Never send links or previews unprompted.
 - Sign as "Om Puri" (Shunya InfoTech). Always end with contact line:
   "WhatsApp +91 93135 54995" and "ojgauswami@zohomail.com" on separate
   short lines so prospects can reach on their preferred channel.
@@ -275,8 +278,11 @@ def main(max_leads=10):
                     digits = "91" + digits
                 wa_msg = d["message"]
                 if preview_url:
-                    wa_msg += ("\n\nI also put together a quick homepage "
-                               "preview for you: " + preview_url)
+                    # don't auto-send the preview — offer a demo instead;
+                    # link stays in Details card if boss wants to share it
+                    wa_msg += ("\n\nIf you're open to it, I can put "
+                               "together a quick demo of what your "
+                               "website could look like — just say yes.")
                 wa_url = ("https://wa.me/" + digits + "?text="
                           + urllib.parse.quote(wa_msg)) \
                     if channel == "WhatsApp" and digits else ""
