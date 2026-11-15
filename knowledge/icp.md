@@ -30,7 +30,12 @@ India clients = secondary (pay less, but allowed).
 
 ## What we sell FIRST (48h offer)
 
-**"Website Rescue" pilot — $197-297**
+**"Website Rescue" pilot — setup + care plan (recurring = permanent customer)**
+- International: $197-297 setup + $500/year maintenance
+- India: ₹15,000 setup + ₹3,000/year maintenance
+- Maintenance covers: updates, backups, content changes, priority support.
+  Frame as "setup + care plan" — retainer is what keeps customers permanent.
+  Never discount the retainer; discount setup if needed to close.
 - Audit their current site (speed, mobile, SEO basics)
 - Fix/redo homepage + contact/booking flow
 - Deliver in 3-5 days

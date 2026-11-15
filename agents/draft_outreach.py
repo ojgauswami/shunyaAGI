@@ -48,13 +48,15 @@ SYSTEM = """You write cold outreach for a small web studio (Ahmedabad, India)
 targeting US/UK/EU local businesses. Two pitch types:
 
 A) HAS BAD WEBSITE: open with ONE specific site problem (not mobile-friendly,
-   no booking path, outdated). Cost = lost customers. Offer $197 rescue,
-   pay only when live.
+   no booking path, outdated). Cost = lost customers. Offer the rescue
+   package (region pricing applies — see REGION note), pay only when live,
+   plus a small yearly care/maintenance plan for updates and changes.
 
 B) NO WEBSITE: open with the fact they have NO website — they rely on
    Google Business/Instagram only, so they miss all Google search traffic.
    Cost = invisible to thousands of searches. Offer: a clean one-page site
-   + Google-friendly setup for $197, pay only when live.
+   + Google-friendly setup (region pricing), pay only when live,
+   plus a small yearly care/maintenance plan.
 
 Rules for both:
 - Max 90 words. Plain text, no markdown, max 1 emoji.
@@ -109,15 +111,19 @@ def main(max_leads=10):
                         ("Ahmedabad", "Delhi", "Mumbai", "Bangalore",
                          "Bengaluru", "Pune", "Chennai", "Hyderabad",
                          "Kolkata", "Gurgaon", "Gurugram", "Noida")))
-        region_note = ("REGION: INDIA — quote price in INR (₹15,000 for "
-                       "the same package). Write the message in ENGLISH "
+        region_note = ("REGION: INDIA — pricing structure: ₹15,000 one-time "
+                       "website setup + ₹3,000/year maintenance plan "
+                       "(updates, backups, small changes). Frame it as "
+                       "'setup + care plan' so they see ongoing value, not "
+                       "just a one-time cost. Write the message in ENGLISH "
                        "ONLY — clean, simple, professional. Mention "
                        "WhatsApp as the easy contact channel. The boss "
                        "can request Gujarati/Hindi translation separately "
                        "via button — do NOT include translations in "
                        "the message itself."
                        if is_india else
-                       "REGION: international — quote USD $197.")
+                       "REGION: international — quote USD $197 setup + "
+                       "$500/year maintenance plan.")
         prompt = (f"Business: {r['name']}\nCategory: {r['category']}\n"
                   f"Location: {r['address']}\nSite: {r.get('website') or 'NONE'}\n"
                   f"Facebook: {r.get('facebook','')} | Instagram: {r.get('instagram','')}\n"
