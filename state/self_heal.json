@@ -1,0 +1,16 @@
+{
+  "fixes": 6,
+  "spawns": [
+    "Copy Desk Chief"
+  ],
+  "last_alert": "",
+  "seen_dead": [],
+  "last_run": "2026-11-15T20:52",
+  "last_stats": {
+    "sent": 7,
+    "pending": 6,
+    "dead": 0,
+    "drafts": 33,
+    "family": 8
+  }
+}

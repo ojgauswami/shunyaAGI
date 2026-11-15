@@ -1,0 +1,378 @@
+"""
+Self-heal agent — the system's immune system + reproduction layer.
+
+Every run it:
+  1. DIAGNOSES — scans KV outbox/drafts/state files for corruption,
+     junk data, missing fields, stuck queues, dead letters.
+  2. HEALS — auto-repairs what it safely can (fix subjects, drop junk
+     emails, quarantine corrupt state, prune stale drafts).
+  3. LEARNS — writes lessons to Sunny's KV memory so future runs and
+     the boss agent know what broke and what fixed it.
+  4. REPRODUCES — when a problem class persists or load crosses a
+     threshold, it spawns a child "fixer" agent into the KV
+     agent_family registry. Children own a watch domain and keep
+     guarding it on every run. Family capped to avoid bloat.
+
+Env: CF_TOKEN, CF_ACCOUNT_ID, CF_KV_ID, TELEGRAM_BOT_TOKEN,
+     TELEGRAM_USER_ID (or ROOT/.env fallback)
+
+Usage: python agents/self_heal.py
+"""
+import json, os, re, sys, urllib.request, urllib.parse
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STATE_DIR = ROOT / "state"
+SELF_STATE = STATE_DIR / "self_heal.json"
+ENV_FILE = ROOT / ".env"
+
+ENV = {}
+if ENV_FILE.exists():
+    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+        if "=" in line and not line.startswith("#"):
+            k, v = line.split("=", 1)
+            ENV[k.strip()] = v.strip()
+for k in ("CF_TOKEN", "CF_ACCOUNT_ID", "CF_KV_ID",
+          "TELEGRAM_BOT_TOKEN", "TELEGRAM_USER_ID"):
+    if os.environ.get(k):
+        ENV[k] = os.environ[k]
+
+CF_API = (f"https://api.cloudflare.com/client/v4/accounts/"
+          f"{ENV.get('CF_ACCOUNT_ID', '')}"
+          f"/storage/kv/namespaces/{ENV.get('CF_KV_ID', '')}")
+TG = f"https://api.telegram.org/bot{ENV.get('TELEGRAM_BOT_TOKEN', '')}"
+CHAT = ENV.get("TELEGRAM_USER_ID", "")
+UA = {"User-Agent": "Mozilla/5.0"}
+
+MAX_FAMILY = 15
+
+JUNK_LOCAL = ("you@", "your@", "name@", "email@", "test@", "admin@",
+              "info@company", "user@domain", "example", "sentry",
+              "wixpress", "@2x", "@3x", "schema.org", "google.com",
+              "duckduckgo", "noreply", "no-reply", "donotreply",
+              "mailer-daemon", "placeholder", "yourdomain",
+              "company.com", "domain.com", "email.com")
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+SEED_FAMILY = [
+    {"id": "boss", "name": "Shunya (Boss)", "role": "Orchestrates all agents",
+     "parent": None, "skills": ["strategy", "approval", "memory"],
+     "watches": [], "born": "origin", "reason": "system founder",
+     "status": "active"},
+    {"id": "hunter", "name": "Lead Hunter", "role": "Scrapes 62 cities",
+     "parent": "boss", "skills": ["scrape", "audit", "score"],
+     "watches": ["leads"], "born": "origin", "reason": "acquisition",
+     "status": "active"},
+    {"id": "researcher", "name": "Researcher", "role": "Website audits",
+     "parent": "boss", "skills": ["audit", "pain-analysis"],
+     "watches": ["leads"], "born": "origin", "reason": "qualification",
+     "status": "active"},
+    {"id": "writer", "name": "Copywriter", "role": "Outreach messages",
+     "parent": "boss", "skills": ["copy", "personalization"],
+     "watches": ["drafts"], "born": "origin", "reason": "messaging",
+     "status": "active"},
+    {"id": "sender", "name": "Sender", "role": "Timezone-safe email",
+     "parent": "boss", "skills": ["smtp", "localtime-gate"],
+     "watches": ["outbox"], "born": "origin", "reason": "delivery",
+     "status": "active"},
+    {"id": "monitor", "name": "Reply Monitor", "role": "Inbox watch",
+     "parent": "boss", "skills": ["imap", "alerting"],
+     "watches": ["replies"], "born": "origin", "reason": "response",
+     "status": "active"},
+    {"id": "scout", "name": "Client Scout", "role": "Freelancer.com intel",
+     "parent": "boss", "skills": ["job-scan", "buyer-intel"],
+     "watches": ["leads"], "born": "origin", "reason": "extra pipeline",
+     "status": "active"},
+]
+
+
+def kv_get(key):
+    try:
+        req = urllib.request.Request(
+            f"{CF_API}/values/{urllib.parse.quote(key, safe='')}",
+            headers={"Authorization": f"Bearer {ENV.get('CF_TOKEN', '')}"})
+        return urllib.request.urlopen(req, timeout=20).read().decode()
+    except Exception:
+        return None
+
+
+def kv_put(key, text):
+    try:
+        req = urllib.request.Request(
+            f"{CF_API}/values/{urllib.parse.quote(key, safe='')}",
+            method="PUT", data=text.encode(),
+            headers={"Authorization": f"Bearer {ENV.get('CF_TOKEN', '')}",
+                     "Content-Type": "text/plain"})
+        urllib.request.urlopen(req, timeout=20).read()
+        return True
+    except Exception as e:
+        print("kv_put fail", key, e)
+        return False
+
+
+def kv_list(prefix):
+    try:
+        req = urllib.request.Request(
+            f"{CF_API}/keys?prefix={urllib.parse.quote(prefix)}&limit=100",
+            headers={"Authorization": f"Bearer {ENV.get('CF_TOKEN', '')}"})
+        data = json.loads(urllib.request.urlopen(req, timeout=20).read())
+        return [k["name"] for k in data.get("result", [])]
+    except Exception as e:
+        print("kv_list fail", prefix, e)
+        return []
+
+
+def tg_send(text):
+    if not (TG and CHAT):
+        return
+    try:
+        data = urllib.parse.urlencode(
+            {"chat_id": CHAT, "text": text[:4000]}).encode()
+        urllib.request.urlopen(
+            urllib.request.Request(TG + "/sendMessage", data=data),
+            timeout=15).read()
+    except Exception as e:
+        print("tg fail", e)
+
+
+def memory_add(note):
+    mem = kv_get("memory") or ""
+    line = f"- {datetime.now(timezone.utc).isoformat()[:16]} [self-heal] {note}"
+    mem = (mem + "\n" + line)[-8000:]
+    kv_put("memory", mem)
+
+
+def load_self_state():
+    if SELF_STATE.exists():
+        try:
+            return json.loads(SELF_STATE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {"fixes": 0, "spawns": [], "last_alert": "", "seen_dead": []}
+
+
+def load_family():
+    raw = kv_get("agent_family")
+    if raw:
+        try:
+            fam = json.loads(raw)
+            if fam.get("agents"):
+                return fam
+        except Exception:
+            pass
+    return {"agents": [dict(a) for a in SEED_FAMILY]}
+
+
+def save_family(fam):
+    kv_put("agent_family", json.dumps(fam, ensure_ascii=False))
+
+
+def spawn_agent(fam, agent_id, name, role, parent, skills, watch, reason):
+    if any(a["id"] == agent_id for a in fam["agents"]):
+        return None
+    if len(fam["agents"]) >= MAX_FAMILY:
+        return None
+    child = {"id": agent_id, "name": name, "role": role, "parent": parent,
+             "skills": skills, "watches": [watch],
+             "born": datetime.now(timezone.utc).isoformat()[:16],
+             "reason": reason, "status": "active"}
+    fam["agents"].append(child)
+    return child
+
+
+# ---------------- diagnostics + healing ----------------
+
+def check_outbox(fixes):
+    raw = kv_get("outbox")
+    if raw is None:
+        return {"pending": 0, "dead": 0, "sent": 0, "issues": []}
+    try:
+        outbox = json.loads(raw)
+    except Exception:
+        fixes.append("outbox JSON corrupt — quarantined, reset to []")
+        kv_put("outbox", "[]")
+        return {"pending": 0, "dead": 0, "sent": 0, "issues": ["corrupt"]}
+    pending = dead = sent = 0
+    issues = []
+    changed = False
+    for d in outbox:
+        to = (d.get("to") or "").strip().lower()
+        if d.get("sent"):
+            sent += 1
+            continue
+        if d.get("dead"):
+            dead += 1
+            continue
+        # heal: bad recipient
+        if not EMAIL_RE.fullmatch(to) or any(j in to for j in JUNK_LOCAL):
+            d["dead"] = True
+            d["dead_reason"] = "invalid/junk recipient"
+            dead += 1
+            changed = True
+            issues.append(f"junk recipient removed: {to[:40]}")
+            continue
+        # heal: missing subject
+        lead = d.get("lead") or {}
+        body = (d.get("body") or "").strip()
+        if not body:
+            d["dead"] = True
+            d["dead_reason"] = "empty body"
+            dead += 1
+            changed = True
+            issues.append(f"empty body killed: {to[:40]}")
+            continue
+        if not (d.get("subject") or "").strip():
+            first = body.splitlines()[0].strip().lstrip("Subject:").strip()
+            d["subject"] = ("Quick question about " +
+                            (lead.get("name") or "your business"))[:120]
+            if first and len(first) > 8:
+                d["body"] = "\n".join(body.splitlines()[1:]).strip() or body
+            changed = True
+            fixes.append(f"subject repaired: {to[:40]}")
+        pending += 1
+    if changed:
+        kv_put("outbox", json.dumps(outbox, ensure_ascii=False))
+    return {"pending": pending, "dead": dead, "sent": sent,
+            "issues": issues}
+
+
+def check_drafts(fixes):
+    keys = kv_list("draft:")
+    bad = 0
+    for k in keys:
+        raw = kv_get(k)
+        if raw is None:
+            continue
+        try:
+            d = json.loads(raw)
+        except Exception:
+            kv_put(k, "")  # corrupt draft — neutralize
+            fixes.append(f"corrupt draft neutralized: {k}")
+            bad += 1
+            continue
+        if not (d.get("name") or d.get("lead", {}).get("name")):
+            kv_put(k, "")
+            fixes.append(f"nameless draft removed: {k}")
+            bad += 1
+    return {"draft_keys": len(keys), "bad": bad}
+
+
+def check_state_files(fixes):
+    corrupt = []
+    if STATE_DIR.exists():
+        for f in STATE_DIR.glob("*.json"):
+            try:
+                json.loads(f.read_text(encoding="utf-8"))
+            except Exception:
+                corrupt.append(f.name)
+                try:
+                    f.rename(f.with_suffix(".json.bak"))
+                except Exception:
+                    pass
+                f.write_text("{}", encoding="utf-8")
+                fixes.append(f"corrupt state quarantined: {f.name}")
+    return {"corrupt": corrupt}
+
+
+def check_recipients():
+    raw = kv_get("recipients")
+    try:
+        return len(json.loads(raw)) if raw else 0
+    except Exception:
+        return 0
+
+
+# ---------------- main ----------------
+
+def main():
+    fixes = []
+    st = load_self_state()
+
+    fam = load_family()
+    if len(fam["agents"]) == len(SEED_FAMILY) and not kv_get("agent_family"):
+        save_family(fam)
+
+    ob = check_outbox(fixes)
+    dr = check_drafts(fixes)
+    sf = check_state_files(fixes)
+    recips = check_recipients()
+
+    issues = ob["issues"] + [f"corrupt state: {c}" for c in sf["corrupt"]]
+    if dr["bad"]:
+        issues.append(f"{dr['bad']} bad drafts cleaned")
+
+    # ---- reproduction: spawn fixers when thresholds crossed ----
+    spawned = []
+    rules = [
+        (ob["dead"] >= 3,
+         "fixer-deliverability", "Deliverability Fixer",
+         " Hunts bounce/dead patterns, protects sender reputation",
+         "boss", ["bounce-analysis", "blocklist", "reputation"],
+         "outbox", f"{ob['dead']} dead outbox entries"),
+        (ob["pending"] > 25,
+         "fixer-queue", "Queue Drainer",
+         " Watches pending backlog, prioritizes hot leads",
+         "sender", ["queue-triage", "prioritization"],
+         "outbox", f"{ob['pending']} pending emails"),
+        (dr["draft_keys"] > 15,
+         "fixer-copydesk", "Copy Desk Chief",
+         " Quality-checks drafts before they reach outbox",
+         "writer", ["copy-qa", "tone", "compliance"],
+         "drafts", f"{dr['draft_keys']} pending drafts"),
+        (ob["sent"] > 0 and recips == 0,
+         "fixer-inbox", "Inbox Guardian",
+         " Ensures recipient list stays synced for reply watch",
+         "monitor", ["recipient-sync", "imap-health"],
+         "replies", "recipient list empty after sends"),
+        (len(sf["corrupt"]) > 0,
+         "fixer-state", "State Mechanic",
+         " Guards state files against corruption",
+         "boss", ["state-integrity", "backup"],
+         "state", f"{len(sf['corrupt'])} corrupt state files"),
+    ]
+    for cond, aid, name, role, parent, skills, watch, reason in rules:
+        if cond:
+            child = spawn_agent(fam, aid, name, role, parent,
+                                skills, watch, reason)
+            if child:
+                spawned.append(child["name"])
+                memory_add(f"spawned child agent '{child['name']}' "
+                           f"({child['id']}) — reason: {reason}")
+
+    if spawned or fixes:
+        save_family(fam)
+        st["fixes"] += len(fixes)
+        st["spawns"] = sorted(set(st["spawns"] + spawned))
+
+    # learnings to memory (bounded)
+    for f_ in fixes[:5]:
+        memory_add(f"fixed: {f_}")
+    if ob["dead"]:
+        memory_add(f"outbox health: {ob['sent']} sent / "
+                   f"{ob['pending']} pending / {ob['dead']} dead")
+
+    st["last_run"] = datetime.now(timezone.utc).isoformat()[:16]
+    st["last_stats"] = {"sent": ob["sent"], "pending": ob["pending"],
+                        "dead": ob["dead"], "drafts": dr["draft_keys"],
+                        "family": len(fam["agents"])}
+    SELF_STATE.write_text(json.dumps(st, indent=2), encoding="utf-8")
+
+    # telegram report — only when something happened (throttled)
+    msg = []
+    if fixes:
+        msg.append("🛠 SELF-HEAL fixes:\n" + "\n".join(f"• {f}" for f in fixes[:6]))
+    if spawned:
+        msg.append("🧬 New agents born:\n" + "\n".join(f"• {s}" for s in spawned))
+    if issues and not fixes:
+        msg.append("⚠ SYSTEM:\n" + "\n".join(f"• {i}" for i in issues[:4]))
+    if msg:
+        tg_send("🛡 SELF-HEAL\n\n" + "\n\n".join(msg))
+
+    print(json.dumps({"ok": True, "fixes": fixes, "spawned": spawned,
+                      "family": len(fam["agents"]),
+                      "stats": st["last_stats"]}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

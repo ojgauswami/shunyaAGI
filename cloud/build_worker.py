@@ -150,6 +150,7 @@ export default {
       const stats = (await env.KV.get("stats", "json")) || {};
       const control = (await env.KV.get("control", "json")) || {};
       const geo = (await env.KV.get("geo", "json")) || [];
+      const family = (await env.KV.get("agent_family", "json")) || { agents: [] };
       const memory = (await env.KV.get("memory", "text")) || "";
       const sent = outbox.filter(d => d.sent).length;
       const pending = outbox.filter(d => !d.sent && !d.dead).length;
@@ -173,7 +174,7 @@ export default {
         outbox_total: outbox.length, sent, pending, dead,
         drafts_count: drafts.length,
         recipients: recipients.length, stats, memory: memory.slice(-2000),
-        control, geo,
+        control, geo, family,
         agents: [
           { id: "hunter", name: "Lead Hunter", role: "Scrapes 62 cities, finds businesses",
             status: "active", metric: (stats.total_leads || 0) + " leads" },
@@ -190,6 +191,11 @@ export default {
             status: "active", metric: "2x daily" },
           { id: "brain", name: "Sunny (Boss AI)", role: "24/7 ops officer on Telegram",
             status: "active", metric: "always on" },
+          ...(family.agents || []).filter(a =>
+            !["boss","hunter","researcher","writer","sender","monitor","scout","brain"].includes(a.id)
+          ).map(a => ({ id: a.id, name: a.name, role: a.role,
+            status: a.status || "active",
+            metric: "fixer · " + (a.watches || []).join(",") })),
         ],
         recent: outbox.slice(-12).map(d => ({
           to: d.to, name: (d.lead && d.lead.name) || "?",
