@@ -1,0 +1,23 @@
+name: Client Hunter
+on:
+  schedule:
+    - cron: "30 4,16 * * *"   # ~10am & 10pm IST — fresh buyer requests
+  workflow_dispatch:
+
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Scan freelance platforms for client requests
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: python agents/client_hunter.py 12
+      - name: Commit state
+        run: |
+          git config user.name "shunya-bot"
+          git config user.email "bot@shunya.local"
+          git add state/client_seen.json state/freelance_queue.jsonl 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "client hunt state" && git push

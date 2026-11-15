@@ -1,0 +1,24 @@
+name: Freelance Digest
+on:
+  schedule:
+    - cron: "0 3 * * *"    # ~8:30am IST — morning email digest
+  workflow_dispatch:
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Email top client requests with proposals
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+        run: python agents/freelance_digest.py 10
+      - name: Commit digest state
+        run: |
+          git config user.name "shunya-bot"
+          git config user.email "bot@shunya.local"
+          git add state/digest_sent.json 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "digest state" && git push
