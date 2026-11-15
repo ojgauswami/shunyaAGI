@@ -149,6 +149,7 @@ export default {
       const recipients = (await env.KV.get("recipients", "json")) || [];
       const stats = (await env.KV.get("stats", "json")) || {};
       const control = (await env.KV.get("control", "json")) || {};
+      const geo = (await env.KV.get("geo", "json")) || [];
       const memory = (await env.KV.get("memory", "text")) || "";
       const sent = outbox.filter(d => d.sent).length;
       const pending = outbox.filter(d => !d.sent && !d.dead).length;
@@ -172,7 +173,7 @@ export default {
         outbox_total: outbox.length, sent, pending, dead,
         drafts_count: drafts.length,
         recipients: recipients.length, stats, memory: memory.slice(-2000),
-        control,
+        control, geo,
         agents: [
           { id: "hunter", name: "Lead Hunter", role: "Scrapes 62 cities, finds businesses",
             status: "active", metric: (stats.total_leads || 0) + " leads" },

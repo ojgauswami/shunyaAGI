@@ -74,6 +74,17 @@ body:not([data-theme=light]) #neb{background:
 .planet.sel .core{box-shadow:inset -5px -7px 14px #000a,0 0 22px #8fd0ff88;border-color:#8fd0ff}
 .planet.paused .core{filter:grayscale(.85) brightness(.55)}
 .plabel{position:absolute;top:60px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:9px;color:var(--dim);letter-spacing:.6px;text-shadow:0 1px 4px var(--bg)}
+#wmap{position:relative;width:100%;height:230px;border-radius:12px;overflow:hidden;
+ background:linear-gradient(#0a1830,#060d1c);border:1px solid var(--line);margin-bottom:8px}
+[data-theme=light] #wmap{background:linear-gradient(#dce8f8,#c8d8ee)}
+.wgrid{position:absolute;border:1px solid #58a6ff18}
+.wdot{position:absolute;width:9px;height:9px;margin:-4.5px;border-radius:50%;cursor:pointer;
+ box-shadow:0 0 8px currentColor;animation:wpulse 2.4s ease-in-out infinite}
+@keyframes wpulse{50%{transform:scale(1.6);opacity:.6}}
+.wlbl{position:absolute;font-size:7px;color:var(--dim2);transform:translateX(-50%);pointer-events:none;white-space:nowrap}
+#wlegend{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}
+#wlegend span{font-size:8px;color:var(--dim);border:1px solid var(--line);border-radius:10px;padding:2px 7px}
+#winfo{font-size:10px}
 .comet{position:fixed;width:2px;height:2px;border-radius:50%;background:#fff;z-index:2;pointer-events:none;opacity:0;
  box-shadow:0 0 6px #8fd0ff;animation:comet 9s linear infinite}
 @keyframes comet{0%{opacity:0;transform:translate(0,0)}8%{opacity:.9}30%{opacity:0}100%{opacity:0;transform:translate(-30vw,40vh)}}
@@ -147,11 +158,17 @@ th{color:var(--dim2);font-size:8px;letter-spacing:1.5px;text-transform:uppercase
     <button id="t_sys" class="on" onclick="tab('sys')">SYSTEM</button>
     <button id="t_drafts" onclick="tab('drafts')">DRAFTS<span id="dbadge" class="badge" style="display:none"></span></button>
     <button id="t_out" onclick="tab('out')">OUTBOX</button>
+    <button id="t_world" onclick="tab('world')">WORLD</button>
     <button id="t_mem" onclick="tab('mem')">MEMORY</button>
   </div>
   <div id="v_sys" class="vw"></div>
   <div id="v_drafts" class="vw"></div>
   <div id="v_out" class="vw"><table id="ob"></table></div>
+  <div id="v_world" class="vw">
+    <div id="wmap"></div>
+    <div id="wlegend"></div>
+    <div id="winfo" class="chip" style="display:block;text-align:center;margin-top:8px">Tap a city dot</div>
+  </div>
   <div id="v_mem" class="vw"><div id="mem"></div>
     <div class="notein"><input id="note" placeholder="Note for Sunny..."><button onclick="sendNote()">SEND</button></div>
   </div>
@@ -177,7 +194,35 @@ var SFX={
  alert:function(){tone(880,0.1,'square',0.04);tone(1100,0.16,'square',0.04,0.1)},
  deny:function(){tone(220,0.15,'sawtooth',0.05)}
 };
-function toggleSound(){MUTED=!MUTED;document.getElementById('b_sound').textContent=MUTED?'🔇':'🔊';if(!MUTED)SFX.tap()}
+
+// ---------- AMBIENT OM DRONE (136.1Hz + harmonics, infinite) ----------
+var AMB=null;
+function omDrone(){
+ if(MUTED||AMB)return;
+ try{
+  var a=ac(),g=a.createGain();g.gain.value=0;
+  g.gain.linearRampToValueAtTime(0.05,a.currentTime+3);
+  // base Om frequency 136.1Hz + soft harmonics
+  [[136.1,0.05],[272.2,0.018],[408.3,0.01],[544.4,0.006]].forEach(function(f){
+   var o=a.createOscillator(),og=a.createGain();
+   o.type='sine';o.frequency.value=f[0];og.gain.value=f[1];
+   o.connect(og);og.connect(g);o.start();
+  });
+  // slow breathing LFO on volume
+  var lfo=a.createOscillator(),lg=a.createGain();
+  lfo.frequency.value=0.08;lg.gain.value=0.02;
+  lfo.connect(lg);lg.connect(g.gain);lfo.start();
+  g.connect(a.destination);AMB={g:g,lfo:lfo};
+ }catch(e){}
+}
+function stopOm(){if(AMB){try{AMB.g.gain.linearRampToValueAtTime(0.0001,ac().currentTime+0.5);setTimeout(function(){AMB.g.disconnect()},700);}catch(e){}AMB=null}}
+function toggleSound(){
+ MUTED=!MUTED;
+ document.getElementById('b_sound').textContent=MUTED?'🔇':'🔊';
+ if(MUTED){stopOm()}else{SFX.tap();omDrone()}
+}
+// browsers need one tap before audio — start drone on first touch
+document.addEventListener('pointerdown',function once(){omDrone();document.removeEventListener('pointerdown',once)},{once:true});
 
 // ---------- THEME: auto (day=light 7-19, night=dark) + manual cycle ----------
 var THEME='auto';
@@ -231,7 +276,7 @@ function loop(){
 }
 function tab(t){SFX.open();
  cur=t;
- ['sys','drafts','out','mem'].forEach(function(x){
+ ['sys','drafts','out','world','mem'].forEach(function(x){
   document.getElementById('v_'+x).style.display=(x===t?'block':'none');
   document.getElementById('t_'+x).className=(x===t?'on':'');
  });
@@ -241,6 +286,7 @@ function renderCurrent(){
  if(cur==='sys')renderAgent();
  if(cur==='drafts')renderDrafts();
  if(cur==='out')renderFeed();
+ if(cur==='world')renderWorld();
  if(cur==='mem')document.getElementById('mem').textContent=DATA.memory||'(empty — Sunny writes notes here)';
 }
 function pick(id){SEL=id;SFX.tap();renderAgent();sheet.classList.remove('hidden');
@@ -248,7 +294,7 @@ function pick(id){SEL=id;SFX.tap();renderAgent();sheet.classList.remove('hidden'
  var el=document.getElementById('p_'+id);if(el)el.classList.add('sel');
  document.querySelectorAll('.tabs button').forEach(function(b){b.classList.remove('on')});
  document.getElementById('t_sys').classList.add('on');cur='sys';
- ['sys','drafts','out','mem'].forEach(function(x){document.getElementById('v_'+x).style.display=(x==='sys'?'block':'none')});
+ ['sys','drafts','out','world','mem'].forEach(function(x){document.getElementById('v_'+x).style.display=(x==='sys'?'block':'none')});
 }
 function renderAgent(){
  var a=(SEL==='core'||!SEL)?{name:'SHUNYA CORE',role:'Main brain — orchestrates every agent, 24/7 on Cloudflare edge',status:'active',metric:'always on'}:(AG.find(function(x){return x.id===SEL})||{});
@@ -295,6 +341,36 @@ function renderFeed(){
   return '<tr><td>'+r.to+'</td><td>'+r.name+'</td><td>'+st+'</td><td>'+r.at+'</td></tr>';
  }).join('');
  document.getElementById('ob').innerHTML='<tr><th>To</th><th>Business</th><th>Status</th><th>When</th></tr>'+rows;
+}
+// ---------- WORLD MAP (tactical view, real scrape cities) ----------
+var RCOL={IN:'#3fb950',GCC:'#ffd76a',EU:'#58a6ff',NA:'#4dd0e1',SEA:'#a371f7',OC:'#26c6da',LATAM:'#ff8c42',AFR:'#f778ba',CAsia:'#ba68c8'};
+var RNAME={IN:'INDIA',GCC:'GULF',EU:'EUROPE',NA:'N.AMERICA',SEA:'SE-ASIA',OC:'OCEANIA',LATAM:'LATAM',AFR:'AFRICA',CAsia:'C-ASIA'};
+function renderWorld(){
+ var m=document.getElementById('wmap'),geo=(DATA.geo)||[];
+ if(!m.dataset.built){
+  m.innerHTML='';m.dataset.built='1';
+  // lat/lon grid every 30/60 deg
+  for(var la=-60;la<=60;la+=30){var y=(90-la)/180*100;
+   var g=document.createElement('div');g.className='wgrid';g.style.left='0';g.style.right='0';g.style.top=y+'%';m.appendChild(g);}
+  for(var lo=-180;lo<180;lo+=60){var x=(lo+180)/360*100;
+   var g2=document.createElement('div');g2.className='wgrid';g2.style.top='0';g2.style.bottom='0';g2.style.left=x+'%';m.appendChild(g2);}
+ }
+ // clear old dots only
+ m.querySelectorAll('.wdot,.wlbl').forEach(function(e){e.remove()});
+ geo.forEach(function(g){
+  var x=(g.lon+180)/360*100,y=(90-g.lat)/180*100;
+  var c=RCOL[g.region]||'#58a6ff';
+  var d=document.createElement('div');d.className='wdot';
+  d.style.left=x+'%';d.style.top=y+'%';d.style.background=c;d.style.color=c;
+  d.style.animationDelay=(Math.random()*2.4).toFixed(2)+'s';
+  d.onclick=function(){SFX.tap();
+   document.getElementById('winfo').innerHTML='<b style="color:'+c+'">'+g.name+'</b> · '+g.country+' · <b>'+g.leads+'</b> leads';};
+  m.appendChild(d);
+ });
+ // legend with live counts
+ var byReg={};geo.forEach(function(g){byReg[g.region]=(byReg[g.region]||0)+g.leads;});
+ document.getElementById('wlegend').innerHTML=Object.keys(RCOL).map(function(r){
+  return '<span style="border-color:'+RCOL[r]+'66;color:'+RCOL[r]+'">'+RNAME[r]+' '+(byReg[r]||0)+'</span>';}).join('');
 }
 async function cmd(action,id){
  try{await fetch('/dash/cmd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:action,id:id||''})});}catch(e){SFX.deny();return}
