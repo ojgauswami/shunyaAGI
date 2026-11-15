@@ -57,7 +57,11 @@ export default {
       if (request.method === "POST") {
         try {
           const b = await request.json();
-          if (env.DASH_PASS && b.pass === env.DASH_PASS) {
+          // rotating passcode: shunya@<HH IST>ojg  (changes every hour)
+          const hh = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false }).format(new Date());
+          const rotating = "shunya@" + hh + "ojg";
+          if ((env.DASH_PASS && b.pass === env.DASH_PASS) || b.pass === rotating) {
             const exp = Date.now() + 30 * 86400000;
             const sig = await hmac(env, "dash|" + exp);
             const val = exp + "." + sig;
@@ -295,7 +299,7 @@ button{background:linear-gradient(135deg,#1d3a5f,#16324f);border:1px solid #58a6
  <button type="submit">UNLOCK</button>
  <div class="err" id="e"></div>
 </form>
-<div class="sub">AUTHORIZED PERSONNEL ONLY</div>
+<div class="sub">shunya@ + IST hour (01-23) + ojg — changes every hour</div>
 <script>
 async function doLogin(ev){
  ev.preventDefault();
