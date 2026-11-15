@@ -33,6 +33,8 @@ CATS = {
     "accountant": 'nwr["office"="accountant"]',
     "insurance": 'nwr["office"="insurance"]',
     "chiropractor": 'nwr["healthcare"="chiropractor"]',
+    "car_wash": 'nwr["shop"="car_wash"]',
+    "car_detailing": 'nwr["shop"="car_detailing"]',
 }
 
 def nominatim(place):

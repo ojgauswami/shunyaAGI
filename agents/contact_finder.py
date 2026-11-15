@@ -117,10 +117,10 @@ def ddg_search(query):
 
 
 def main(max_leads=15):
-    files = sorted((LEADS / "enriched").glob("*.jsonl"))
+    files = sorted((LEADS / "enriched").glob("*.jsonl"),
+                   key=lambda p: p.stat().st_mtime)  # newest by time
     if not files:
         print("no enriched leads"); return
-    # newest file only (current campaign city)
     fp = files[-1]
     recs = [json.loads(l) for l in fp.read_text(encoding="utf-8").splitlines()]
 

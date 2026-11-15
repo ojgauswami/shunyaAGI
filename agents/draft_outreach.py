@@ -110,8 +110,11 @@ def main(max_leads=10):
                          "Bengaluru", "Pune", "Chennai", "Hyderabad",
                          "Kolkata", "Gurgaon", "Gurugram", "Noida")))
         region_note = ("REGION: INDIA — quote price in INR (₹15,000 for "
-                       "the same package), mention WhatsApp as easy contact "
-                       "channel, keep it simple and direct."
+                       "the same package). Write the message in English, "
+                       "then add two short translation lines: one in "
+                       "Gujarati (ગુજરાતી) and one in Hindi (हिंदी) "
+                       "carrying the same pitch. Mention WhatsApp as the "
+                       "easy contact channel. Keep it simple and direct."
                        if is_india else
                        "REGION: international — quote USD $197.")
         prompt = (f"Business: {r['name']}\nCategory: {r['category']}\n"
