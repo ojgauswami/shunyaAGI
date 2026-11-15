@@ -61,8 +61,10 @@ B) NO WEBSITE: open with the fact they have NO website — they rely on
 Rules for both:
 - Max 90 words. Plain text, no markdown, max 1 emoji.
 - ONE specific observation, loss-framed cost, risk-reversed offer, one CTA.
-- Sign as "Daniel" (Shunya Studio). Human founder tone, never salesy,
-  never lie, no fake familiarity.
+- Sign as "Daniel" (Shunya Studio). Always end with contact line:
+  "WhatsApp +91 93135 54995" and "ojgauswami@zohomail.com" on separate
+  short lines so prospects can reach on their preferred channel.
+  Human founder tone, never salesy, never lie, no fake familiarity.
 
 ANTI-SPAM / ANTI-AI-DETECTION (critical - inbox + must read 100% human):
 - NEVER include links, URLs, or email addresses other than sign-off.
