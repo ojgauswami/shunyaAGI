@@ -35,6 +35,15 @@ CATS = {
     "chiropractor": 'nwr["healthcare"="chiropractor"]',
     "car_wash": 'nwr["shop"="car_wash"]',
     "car_detailing": 'nwr["shop"="car_detailing"]',
+    # big-business / money categories
+    "hospital": 'nwr["amenity"="hospital"]',
+    "university": 'nwr["amenity"="university"]',
+    "company": 'nwr["office"="company"]',
+    "events": 'nwr["amenity"="events_venue"]',
+    "travel": 'nwr["office"="travel_agent"]',
+    "mall": 'nwr["shop"="mall"]',
+    "co_working": 'nwr["office"="coworking"]',
+    "it_company": 'nwr["office"="it"]',
 }
 
 def nominatim(place):
