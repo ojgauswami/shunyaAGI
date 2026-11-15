@@ -48,6 +48,9 @@ TG = f"https://api.telegram.org/bot{ENV['TELEGRAM_BOT_TOKEN']}"
 CHAT = int(ENV["TELEGRAM_USER_ID"])
 UA = {"User-Agent": "Mozilla/5.0"}
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mockup_site import make_preview, WORKER as PREVIEW_BASE
+
 def groq(prompt, max_tokens=600):
     body = json.dumps({"model": MODEL, "messages": [
         {"role": "system", "content": SYSTEM},
@@ -225,6 +228,9 @@ def main(max_leads=10):
         is_auto = (not has_site) and valid_email and not already
 
         did = f"pipe_{int(time.time())}_{i}"
+        # differentiator: live homepage preview for EVERY lead
+        pv_path = make_preview(r)
+        preview_url = (PREVIEW_BASE + pv_path) if pv_path else ""
         if is_auto:
             auto_out.append({
                 "to": email, "body": d["message"], "auto": True,
@@ -237,6 +243,7 @@ def main(max_leads=10):
             pend[did] = {
                 "meta": f"auto email target={email}",
                 "body": d["message"], "chat": CHAT, "to": email,
+                "preview": preview_url,
                 "lead": {"name": r.get("name"), "category": r.get("category"),
                          "website": "", "address": r.get("address"),
                          "_src": r.get("_src", "")}}
@@ -246,6 +253,7 @@ def main(max_leads=10):
             pend[did] = {
                 "meta": f"email target={email}",
                 "body": d["message"], "chat": CHAT,
+                "preview": preview_url,
                 "to": email,
                 "lead": {"name": r.get("name"), "category": r.get("category"),
                          "website": r.get("website"), "address": r.get("address"),
@@ -265,13 +273,18 @@ def main(max_leads=10):
                     digits = "91" + digits[1:]
                 elif len(digits) == 10:
                     digits = "91" + digits
+                wa_msg = d["message"]
+                if preview_url:
+                    wa_msg += ("\n\nI also put together a quick homepage "
+                               "preview for you: " + preview_url)
                 wa_url = ("https://wa.me/" + digits + "?text="
-                          + urllib.parse.quote(d["message"])) \
+                          + urllib.parse.quote(wa_msg)) \
                     if channel == "WhatsApp" and digits else ""
                 pend[did] = {
                     "meta": f"channel={channel} target="
                             f"{r.get('phone') or r.get('facebook') or r.get('instagram')}",
                     "body": d["message"], "chat": CHAT, "to": "",
+                    "preview": preview_url,
                     "channel": channel, "wa_url": wa_url,
                     "lead": {"name": r.get("name"), "category": r.get("category"),
                              "website": r.get("website"), "address": r.get("address"),

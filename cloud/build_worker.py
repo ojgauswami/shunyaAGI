@@ -37,6 +37,15 @@ KNOWLEDGE BASE:
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // mockup preview sites — GET /site/<id> serves HTML from KV
+    if (request.method === "GET" && url.pathname.startsWith("/site/")) {
+      const pid = url.pathname.slice(6);
+      const html = await env.KV.get("site:" + pid);
+      if (!html) return new Response("not found", { status: 404 });
+      return new Response(html, { headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "public, max-age=300" } });
+    }
     if (request.method === "GET") return new Response("Sunny online");
 
     // webhook secret check (Telegram sends ?secret_token=)
@@ -102,9 +111,10 @@ async function handle(upd, env) {
         `${lead.category || ""} · ${lead.address || ""}`,
         `Site: ${lead.website || "NONE"}`,
         `Channel: ${kv.channel || kv.meta || ""}`,
+        kv.preview ? `Preview: ${kv.preview}` : "",
         "",
         kv.body || "",
-      ].join("\n");
+      ].filter(Boolean).join("\n");
       await tg(env, "sendMessage", { chat_id: chat, text: txt.slice(0, 4000) });
       return;
     }
