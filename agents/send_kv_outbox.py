@@ -167,6 +167,14 @@ def main():
     pending = [d for d in outbox if not d.get("sent")]
     if not pending:
         print("nothing to send"); return
+    # boss pause switch (dashboard /dash -> Pause Sending)
+    st_c, raw_c = kv("GET", "control")
+    if st_c == 200 and raw_c:
+        try:
+            if json.loads(raw_c).get("paused"):
+                print("PAUSED via dashboard — nothing sent"); return
+        except Exception:
+            pass
     print(f"{len(pending)} approved drafts to send")
     sent = 0
     recipients = set()

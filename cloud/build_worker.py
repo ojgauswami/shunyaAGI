@@ -52,10 +52,28 @@ export default {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store" } });
     }
+    // agent control — POST /dash/cmd {action: pause|resume|note}
+    if (request.method === "POST" && url.pathname === "/dash/cmd") {
+      try {
+        const body = await request.json();
+        const ctrl = (await env.KV.get("control", "json")) || {};
+        if (body.action === "pause") ctrl.paused = true;
+        if (body.action === "resume") ctrl.paused = false;
+        if (body.note) ctrl.last_note = String(body.note).slice(0, 200);
+        ctrl.ts = Date.now();
+        await env.KV.put("control", JSON.stringify(ctrl));
+        return new Response(JSON.stringify({ ok: true, control: ctrl }),
+          { headers: { "Content-Type": "application/json" } });
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false, error: e.message }),
+          { status: 400, headers: { "Content-Type": "application/json" } });
+      }
+    }
     if (request.method === "GET" && url.pathname === "/dash/api") {
       const outbox = (await env.KV.get("outbox", "json")) || [];
       const recipients = (await env.KV.get("recipients", "json")) || [];
       const stats = (await env.KV.get("stats", "json")) || {};
+      const control = (await env.KV.get("control", "json")) || {};
       const memory = (await env.KV.get("memory", "text")) || "";
       const sent = outbox.filter(d => d.sent).length;
       const pending = outbox.filter(d => !d.sent && !d.dead).length;
@@ -63,6 +81,24 @@ export default {
       return new Response(JSON.stringify({
         outbox_total: outbox.length, sent, pending, dead,
         recipients: recipients.length, stats, memory: memory.slice(-2000),
+        control,
+        agents: [
+          { id: "hunter", name: "Lead Hunter", role: "Scrapes 62 cities, finds businesses",
+            status: "active", metric: (stats.total_leads || 0) + " leads" },
+          { id: "researcher", name: "Researcher", role: "Audits websites, scores pain",
+            status: "active", metric: (stats.hot_leads || 0) + " hot" },
+          { id: "writer", name: "Copywriter", role: "Writes human outreach messages",
+            status: "active", metric: (stats.drafts || 0) + " drafts" },
+          { id: "sender", name: "Sender", role: "Emails prospects in their local morning",
+            status: control.paused ? "paused" : "active",
+            metric: sent + " sent / " + pending + " queued" },
+          { id: "monitor", name: "Reply Monitor", role: "Watches inbox, alerts on replies",
+            status: "active", metric: recipients.length + " contacted" },
+          { id: "scout", name: "Client Scout", role: "Freelancer.com buyer requests",
+            status: "active", metric: "2x daily" },
+          { id: "brain", name: "Sunny (Boss AI)", role: "24/7 ops officer on Telegram",
+            status: "active", metric: "always on" },
+        ],
         recent: outbox.slice(-12).map(d => ({
           to: d.to, name: (d.lead && d.lead.name) || "?",
           sent: !!d.sent, dead: !!d.dead,
@@ -84,35 +120,88 @@ export default {
 };
 
 const DASH_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<link rel="manifest" href='data:application/manifest+json,{"name":"Shunya Ops","short_name":"Shunya","display":"standalone","background_color":"%230d1117","theme_color":"%230d1117"}'>
 <title>Shunya Ops</title><style>
-body{background:#0d1117;color:#c9d1d9;font-family:monospace;margin:0;padding:16px}
-h1{color:#58a6ff;font-size:20px}h2{color:#8b949e;font-size:14px;margin:18px 0 6px}
-.card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:12px;margin:8px 0}
-.num{font-size:28px;color:#3fb950}.warn{color:#d29922}.bad{color:#f85149}
-table{width:100%;border-collapse:collapse;font-size:13px}
-td,th{padding:6px;border-bottom:1px solid #21262d;text-align:left}
-#log{white-space:pre-wrap;font-size:12px;color:#8b949e}
-button{background:#238636;color:#fff;border:0;border-radius:6px;padding:8px 14px;font-family:monospace}
+*{box-sizing:border-box}body{background:radial-gradient(circle at 50% 38%,#1a2340,#0d1117 70%);color:#c9d1d9;font-family:monospace;margin:0;overflow:hidden;height:100vh}
+#sys{position:relative;width:100vw;height:62vh}
+#sun{position:absolute;left:50%;top:38%;width:74px;height:74px;margin:-37px;border-radius:50%;
+ background:radial-gradient(circle,#ffd76a,#ff8c42 60%,#ff5722);box-shadow:0 0 40px #ff8c42,0 0 90px #ff5722aa;
+ display:flex;align-items:center;justify-content:center;color:#3a1c00;font-weight:bold;font-size:11px;text-align:center;cursor:pointer}
+.orbit{position:absolute;left:50%;top:38%;border:1px solid #21262d;border-radius:50%;transform:translate(-50%,-50%)}
+.planet{position:absolute;width:56px;height:56px;margin:-28px;border-radius:50%;cursor:pointer;
+ display:flex;align-items:center;justify-content:center;text-align:center;font-size:9px;color:#fff;
+ border:2px solid #ffffff33;transition:transform .15s}
+.planet:active{transform:scale(1.25)}
+.planet .lbl{position:absolute;top:60px;white-space:nowrap;font-size:10px;color:#8b949e}
+#panel{position:fixed;left:0;right:0;bottom:0;max-height:46vh;overflow-y:auto;background:#161b22ee;
+ border-top:2px solid #58a6ff;padding:14px;font-size:13px;backdrop-filter:blur(6px)}
+#panel h3{margin:0 0 4px;color:#58a6ff;font-size:16px}
+.stat{display:inline-block;background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:6px 10px;margin:4px 6px 4px 0;font-size:12px}
+.num{color:#3fb950;font-weight:bold}
+button{background:#238636;color:#fff;border:0;border-radius:6px;padding:8px 14px;font-family:monospace;font-size:13px;margin:4px 4px 0 0}
+button.stop{background:#da3633}
+table{width:100%;border-collapse:collapse;font-size:11px;margin-top:8px}
+td,th{padding:4px;border-bottom:1px solid #21262d;text-align:left}
+.hdr{position:absolute;top:8px;left:12px;font-size:12px;color:#58a6ff}
+.hdr .sub{color:#8b949e;font-size:10px}
 </style></head><body>
-<h1>⚡ SHUNYA OPS</h1>
-<div id="cards"></div>
-<h2>Recent outbox</h2><div class=card><table id="ob"></table></div>
-<h2>Agent memory</h2><div class=card id="mem"></div>
+<div class=hdr>⚡ SHUNYA OPS<div class=sub id=clock></div></div>
+<div id=sys><div id=sun onclick="show('core')">SHUNYA<br>CORE</div></div>
+<div id=panel><p style="color:#8b949e">Tap any agent planet to see what it's doing.</p></div>
 <script>
+let AG=[],T=0;
+const COLORS={hunter:'#f778ba',researcher:'#58a6ff',writer:'#3fb950',sender:'#d29922',monitor:'#f85149',scout:'#a371f7',brain:'#ffd76a'};
+const sys=document.getElementById('sys');
+function buildOrbits(){
+ document.querySelectorAll('.orbit,.planet').forEach(e=>e.remove());
+ const rings=[{r:90,s:0.5},{r:140,s:0.35},{r:190,s:0.22}];
+ AG.forEach((a,i)=>{
+  const ring=rings[i%3], rev=i>=3;
+  const orb=document.createElement('div');orb.className='orbit';
+  const d=ring.r*2;orb.style.width=orb.style.height=d+'px';sys.appendChild(orb);
+  const p=document.createElement('div');p.className='planet';p.id='p_'+a.id;
+  p.style.background='radial-gradient(circle at 35% 35%,'+COLORS[a.id]+'cc,#'+COLORS[a.id].slice(1)+'44)';
+  p.innerHTML=(a.name.split(' ')[0])+'<span class=lbl>'+a.name+'</span>';
+  p.onclick=()=>show(a.id);sys.appendChild(p);
+  a._orb=orb;a._p=p;a._ring=ring;a._rev=rev;a._ang=Math.random()*6.28;a._idx=i;
+ });
+}
+function pos(){
+ const w=sys.clientWidth,h=sys.clientHeight,cx=w/2,cy=h*0.5;
+ AG.forEach(a=>{
+  const rx=a._ring.r*(w/340), ry=a._ring.r*0.42*(h/300);
+  const x=cx+Math.cos(a._ang)*rx, y=cy+Math.sin(a._ang)*ry;
+  a._p.style.left=x+'px';a._p.style.top=y+'px';
+  a._orb.style.left=cx+'px';a._orb.style.top=cy+'px';
+  a._orb.style.width=a._orb.style.height=(a._ring.r*2*(w/340))+'px';
+ });
+}
+function tick2(){T+=0.016;AG.forEach(a=>{a._ang+=(a._rev?-1:1)*a._ring.s*0.13;});pos();requestAnimationFrame(tick2)}
+function show(id){
+ const a=AG.find(x=>x.id===id)||{id:'core',name:'Shunya Core',role:'Main brain — orchestrates all agents',status:'active',metric:'24/7'};
+ const d=window._d||{};
+ let extra='';
+ if(id==='sender')extra='<br><button class='+(d.control&&d.control.paused?'':'stop')+' onclick="cmd(\\''+(d.control&&d.control.paused?'resume':'pause')+'\\')">'+(d.control&&d.control.paused?'▶ Resume Sending':'⏸ Pause Sending')+'</button>';
+ document.getElementById('panel').innerHTML=
+  '<h3 style="color:'+(COLORS[id]||'#58a6ff')+'">'+a.name+'</h3><div>'+a.role+'</div>'+
+  '<div class=stat>Status: <span class=num>'+(a.status==='paused'?'PAUSED':a.status)+'</span></div>'+
+  '<div class=stat>Metric: <span class=num>'+a.metric+'</span></div>'+extra+
+  (id==='core'?'<div class=stat>Emails sent: <span class=num>'+d.sent+'</span></div><div class=stat>Pending: <span class=num>'+d.pending+'</span></div><div class=stat>Leads: <span class=num>'+(d.stats?d.stats.total_leads:0)+'</span></div>':'');
+}
+async function cmd(action){
+ await fetch('/dash/cmd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
+ load();
+}
 async function load(){
  try{
-  const d=await(await fetch('/dash/api')).json();
-  document.getElementById('cards').innerHTML=
-   '<div class=card>Emails sent: <span class=num>'+d.sent+'</span> · Pending: <span class="num warn">'+d.pending+'</span> · Dead: <span class="num bad">'+d.dead+'</span></div>'+
-   '<div class=card>Prospects contacted: <span class=num>'+d.recipients+'</span></div>'+
-   (d.stats?Object.entries(d.stats).map(([k,v])=>'<div class=card>'+k+': <b>'+JSON.stringify(v)+'</b></div>').join(''):'');
-  document.getElementById('mem').textContent=d.memory||'(empty)';
-  document.getElementById('ob').innerHTML='<tr><th>To</th><th>Business</th><th>Status</th><th>When</th></tr>'+
-   d.recent.map(r=>'<tr><td>'+r.to+'</td><td>'+r.name+'</td><td>'+
-    (r.sent?'<span class=num>sent</span>':r.dead?'<span class="num bad">dead</span>':'<span class="num warn">queued</span>')+
-    '</td><td>'+r.at+'</td></tr>').join('');
- }catch(e){document.getElementById('cards').innerHTML='<div class=card class=bad>API error</div>'}
+  const d=await(await fetch('/dash/api')).json();window._d=d;
+  if(!AG.length){AG=d.agents;buildOrbits();tick2();}
+  else AG.forEach((a,i)=>{const na=d.agents[i];if(na){a.status=na.status;a.metric=na.metric;}});
+  document.getElementById('clock').textContent=new Date().toLocaleTimeString();
+  if(!window._sel)show('core');
+ }catch(e){}
 }
 load();setInterval(load,30000);
 </script></body></html>`;
