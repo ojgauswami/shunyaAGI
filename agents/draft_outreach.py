@@ -116,13 +116,14 @@ def main(max_leads=10):
             if r.get("score", 0) >= 4 and has_contact:
                 hot.append(r)
     hot.sort(key=lambda x: (0 if not x.get("website") else 1, -x["score"]))
-    hot = hot[:max_leads]
     # skip leads already drafted in previous runs (save Groq calls too)
+    # NOTE: filter BEFORE truncating, else drafted leads eat the quota
     dp = ROOT / "state" / "drafted.json"
     done = set(json.loads(dp.read_text()) if dp.exists() else [])
     hot = [r for r in hot
            if f"{(r.get('name') or '').lower()}|{r.get('address','')}"
            not in done]
+    hot = hot[:max_leads]
     print(f"{len(hot)} hot leads -> drafting (no-website first)...")
     drafts = []
     for r in hot:
