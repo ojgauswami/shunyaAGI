@@ -550,7 +550,9 @@ function liveTick(){
  fetch('/dash/api',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
   DATA=d;
   if(!LIVE)return;
-  if(!LPINS[Object.keys(LPINS)[0]]&&d.geo){}
+  // self-heal: if pins never built (geo loaded late), rebuild now
+  if(d.geo&&LCENT&&Object.keys(LCENT).length===0){initLive();return}
+  if(d.geo&&!LPINS[Object.keys(LPINS)[0]]){initLive();return}
   // stats
   var sentN=(d.recent||[]).filter(function(r){return r.sent}).length;
   document.getElementById('lstats').textContent='SENT '+d.sent+' · QUEUED '+d.pending+' · LEADS '+((d.stats||{}).total_leads||0);
@@ -592,6 +594,7 @@ function pickAgentRoute(ag,w,h){
 function spawnPacket(ctry,label,status,ghost){
  var m=document.getElementById('lpackets'),w=m.clientWidth,h=m.clientHeight;
  var from=LCENT['India']||Object.values(LCENT)[0],to=LCENT[ctry];
+ if(!from||!to)return;  // unknown country -> no fake packet
  var p0=liveProject(from.lat,from.lon,w,h),p1=liveProject(to.lat,to.lon,w,h);
  var cx=(p0.x+p1.x)/2,cy=Math.min(p0.y,p1.y)-80;
  var el=document.createElement('div');
