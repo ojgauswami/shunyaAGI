@@ -202,7 +202,8 @@ def load_self_state():
             return json.loads(SELF_STATE.read_text(encoding="utf-8"))
         except Exception:
             pass
-    return {"fixes": 0, "spawns": [], "last_alert": "", "seen_dead": []}
+    return {"fixes": 0, "spawns": [], "last_alert": "", "seen_dead": [],
+            "issue_streaks": {}, "cap_queued": {}}
 
 
 def load_family():
@@ -245,6 +246,37 @@ def load_family():
 
 def save_family(fam):
     kv_put("agent_family", json.dumps(fam, ensure_ascii=False))
+
+
+def enqueue_codegen(task, st):
+    """Ask Code Smith to write a new capability — the agent is
+    literally hiring a code-writer when it can't do its job."""
+    dom = task.split(":")[0]
+    last = st.get("cap_queued", {}).get(dom, "")
+    if last:
+        try:
+            if (datetime.now(timezone.utc) -
+                    datetime.fromisoformat(last)).total_seconds() < 86400:
+                return False  # already asked in last 24h
+        except Exception:
+            pass
+    raw = kv_get("jobs")
+    try:
+        jobs = json.loads(raw) if raw else []
+    except Exception:
+        jobs = []
+    if any(j.get("type") == "codegen" and dom in (j.get("task") or "")
+           for j in jobs):
+        return False
+    if len(jobs) >= 10:
+        return False
+    jobs.append({"type": "codegen", "task": task,
+                 "at": datetime.now(timezone.utc).isoformat()[:16],
+                 "by": "self-heal-escalation"})
+    kv_put("jobs", json.dumps(jobs))
+    st.setdefault("cap_queued", {})[dom] = \
+        datetime.now(timezone.utc).isoformat()
+    return True
 
 
 def spawn_agent(fam, agent_id, name, role, parent, skills, watch, reason):
@@ -419,10 +451,56 @@ def main():
                 memory_add(f"spawned child agent '{child['name']}' "
                            f"({child['id']}) — reason: {reason}")
 
-    if spawned or fixes:
+    # ---- ecology: issue streaks -> hire code-writer -> retire idle ----
+    domain_dirty = {
+        "outbox": ob["dead"] > 0 or ob["pending"] > 25 or bool(ob["issues"]),
+        "drafts": dr["bad"] > 0 or dr["draft_keys"] > 15,
+        "state": bool(sf["corrupt"]),
+        "replies": False, "jobs": False, "leads": False,
+        "system": bool(sf["corrupt"]),
+    }
+    streaks = st.setdefault("issue_streaks", {})
+    hired = []
+    for dom, dirty in domain_dirty.items():
+        streaks[dom] = streaks.get(dom, 0) + 1 if dirty else 0
+        # agent can't solve it alone for 3 straight runs -> hire help
+        if streaks[dom] >= 3:
+            task = (f"{dom}: unresolved for {streaks[dom]} consecutive "
+                    f"runs. Diagnose root cause and write a Python script "
+                    f"that prevents or auto-fixes it. Context — outbox: "
+                    f"{ob['sent']} sent/{ob['pending']} pending/"
+                    f"{ob['dead']} dead, drafts: {dr['draft_keys']}, "
+                    f"corrupt state: {len(sf['corrupt'])}")
+            if enqueue_codegen(task, st):
+                hired.append(dom)
+                memory_add(f"escalated '{dom}' — hiring Code Smith "
+                           f"to write a new capability")
+    # lifecycle: fixers go dormant when their domain stays clean
+    retired = []
+    for a in fam["agents"]:
+        if a.get("born") == "origin":
+            continue
+        watches = a.get("watches") or []
+        dirty = any(domain_dirty.get(w, False) for w in watches) or \
+            (not watches and any(domain_dirty.values()))
+        if dirty:
+            a["clean_runs"] = 0
+            if a.get("status") == "dormant":
+                a["status"] = "active"
+        else:
+            a["clean_runs"] = a.get("clean_runs", 0) + 1
+            if a["clean_runs"] >= 6 and a.get("status") == "active":
+                a["status"] = "dormant"
+                retired.append(a["name"])
+                memory_add(f"agent '{a['name']}' dormant — "
+                           f"domain clean for 6 runs")
+    if hired or retired:
+        save_family(fam)
+
+    if spawned or fixes or hired or retired:
         save_family(fam)
         st["fixes"] += len(fixes)
-        st["spawns"] = sorted(set(st["spawns"] + spawned))
+        st["spawns"] = sorted(set(st["spawns"] + spawned + hired))
 
     # learnings to memory (bounded)
     for f_ in fixes[:5]:
@@ -443,6 +521,12 @@ def main():
         msg.append("🛠 SELF-HEAL fixes:\n" + "\n".join(f"• {f}" for f in fixes[:6]))
     if spawned:
         msg.append("🧬 New agents born:\n" + "\n".join(f"• {s}" for s in spawned))
+    if hired:
+        msg.append("💼 Hired help (Code Smith writing new tools):\n"
+                   + "\n".join(f"• {h}" for h in hired))
+    if retired:
+        msg.append("😴 Agents retired to sleep:\n"
+                   + "\n".join(f"• {r}" for r in retired))
     if issues and not fixes:
         msg.append("⚠ SYSTEM:\n" + "\n".join(f"• {i}" for i in issues[:4]))
     if msg:

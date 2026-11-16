@@ -1,0 +1,46 @@
+name: Code Smith + Prediction
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"    # predictions every 6h; codegen jobs when queued
+  workflow_dispatch: {}
+
+concurrency:
+  group: code-smith
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  smith:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate + validate agent-written code
+        env:
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
+        run: python agents/code_smith.py
+      - name: Score leads for reply probability
+        env:
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
+        run: python agents/predict.py
+      - name: Commit generated agents + state
+        run: |
+          git config user.name "shunya-bot"
+          git config user.email "bot@shunya.local"
+          git add -A agents_gen/ state/ 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "code-smith output" && git push || true

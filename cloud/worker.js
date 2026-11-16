@@ -433,7 +433,7 @@ async function handle(upd, env) {
   if (text.startsWith("/start")) {
     await tg(env, "sendMessage", { chat_id: chat, text:
       "Hey — Sunny here.\n\nI can chat, plan, research leads and draft outreach. " +
-      "Everything client-facing waits for your ✅ approval.\n\nCommands: /status /scan <city> /jobs /run <wf> /runs /pause /resume /memory /remember <note>" });
+      "Everything client-facing waits for your ✅ approval.\n\nCommands: /status /scan <city> /jobs /run <wf> /runs /code <task> /pause /resume /memory /remember <note>" });
     return;
   }
   if (text.startsWith("/status")) {
@@ -479,6 +479,24 @@ async function handle(upd, env) {
     await env.KV.put("control", JSON.stringify(ctrl));
     await tg(env, "sendMessage", { chat_id: chat,
       text: pausing ? "⏸ All email sending PAUSED." : "▶ Sending RESUMED." });
+    return;
+  }
+  if (text.startsWith("/code")) {
+    const task = text.slice(5).trim();
+    if (!task) {
+      await tg(env, "sendMessage", { chat_id: chat,
+        text: "Usage: /code <task> e.g. /code scrape physiotherapists in Jaipur and save to leads/jaipur.json" });
+      return;
+    }
+    const jobs = (await env.KV.get("jobs", "json")) || [];
+    if (jobs.length >= 10) {
+      await tg(env, "sendMessage", { chat_id: chat, text: "Job queue full." });
+      return;
+    }
+    jobs.push({ type: "codegen", task, at: new Date().toISOString(), by: "boss" });
+    await env.KV.put("jobs", JSON.stringify(jobs));
+    await tg(env, "sendMessage", { chat_id: chat,
+      text: `🛠 Code-gen job queued: "${task.slice(0, 80)}"\nCode Smith writes + tests it within ~15 min.` });
     return;
   }
   if (text.startsWith("/jobs")) {

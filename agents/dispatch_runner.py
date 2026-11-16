@@ -102,17 +102,22 @@ def main():
     if not jobs:
         return
 
-    done, failed = [], []
-    for job in jobs[:MAX_PER_RUN]:
-        if job.get("type") == "scan" and job.get("city"):
-            ok, info = run_scan(job["city"])
-            (done if ok else failed).append(
-                f"{job['city']}: {info}")
-        else:
-            failed.append(f"unknown job: {job.get('type')}")
+    # only consume scan jobs — leave codegen/other types for their owners
+    scans = [j for j in jobs if j.get("type") == "scan" and j.get("city")]
+    others = [j for j in jobs if j not in scans]
+    if not scans:
+        kv_put("jobs", json.dumps(jobs))  # rewrite unchanged, keep queue intact
+        print("no scan jobs")
+        return
 
-    remaining = jobs[MAX_PER_RUN:]
-    kv_put("jobs", json.dumps(remaining))
+    done, failed = [], []
+    batch = scans[:MAX_PER_RUN]
+    for job in batch:
+        ok, info = run_scan(job["city"])
+        (done if ok else failed).append(f"{job['city']}: {info}")
+
+    remaining_scans = scans[MAX_PER_RUN:]
+    kv_put("jobs", json.dumps(others + remaining_scans))
 
     if done or failed:
         msg = "🎯 DISPATCH RESULTS\n"
@@ -120,12 +125,13 @@ def main():
             msg += f"\n✅ {d}"
         for f in failed:
             msg += f"\n❌ {f}"
-        if remaining:
-            msg += f"\n\n⏳ {len(remaining)} jobs still queued"
+        if remaining_scans:
+            msg += f"\n\n⏳ {len(remaining_scans)} scan jobs still queued"
         tg_send(msg)
 
     print(json.dumps({"done": done, "failed": failed,
-                      "remaining": len(remaining)}, indent=2))
+                      "remaining": len(remaining_scans),
+                      "other_jobs_kept": len(others)}, indent=2))
 
 
 if __name__ == "__main__":
