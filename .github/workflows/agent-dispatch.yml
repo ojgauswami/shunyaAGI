@@ -9,6 +9,9 @@ concurrency:
   group: agent-dispatch
   cancel-in-progress: false
 
+permissions:
+  contents: write
+
 jobs:
   dispatch:
     runs-on: ubuntu-latest

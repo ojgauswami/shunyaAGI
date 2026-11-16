@@ -4,6 +4,9 @@ on:
     - cron: "0 3 * * *"    # ~8:30am IST — morning email digest
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   digest:
     runs-on: ubuntu-latest

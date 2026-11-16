@@ -5,6 +5,9 @@ on:
     - cron: "30 1 * * *"   # 7:00 AM IST daily — overnight report to Telegram
   workflow_dispatch: {}
 
+permissions:
+  contents: write
+
 jobs:
   digest:
     runs-on: ubuntu-latest

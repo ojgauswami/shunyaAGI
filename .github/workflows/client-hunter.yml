@@ -4,6 +4,9 @@ on:
     - cron: "30 4,16 * * *"   # ~10am & 10pm IST — fresh buyer requests
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   hunt:
     runs-on: ubuntu-latest

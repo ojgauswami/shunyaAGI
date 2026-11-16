@@ -9,6 +9,9 @@ concurrency:
   group: follow-up
   cancel-in-progress: false
 
+permissions:
+  contents: write
+
 jobs:
   followup:
     runs-on: ubuntu-latest

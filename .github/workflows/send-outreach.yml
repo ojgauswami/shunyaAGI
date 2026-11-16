@@ -9,6 +9,9 @@ concurrency:
   group: send-outreach
   cancel-in-progress: false
 
+permissions:
+  contents: write
+
 jobs:
   send:
     runs-on: ubuntu-latest

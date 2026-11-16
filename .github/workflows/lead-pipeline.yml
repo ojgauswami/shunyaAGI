@@ -8,6 +8,9 @@ on:
     - cron: "0 15 * * *"  # ~8:30pm IST
   workflow_dispatch: {}    # manual "Run workflow" button
 
+permissions:
+  contents: write
+
 jobs:
   leads:
     runs-on: ubuntu-latest
