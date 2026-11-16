@@ -177,6 +177,16 @@ def main():
         except Exception:
             pass
     print(f"{len(pending)} approved drafts to send")
+    # daily cap — Gmail flags bulk sudden volume; ~80/day is safe warm-up
+    today_start = datetime.now().timestamp() - (datetime.now().hour * 3600
+                     + datetime.now().minute * 60 + datetime.now().second)
+    sent_today = sum(1 for d in outbox if d.get("sent")
+                     and d.get("sent_at", 0) > today_start)
+    DAILY_CAP = 80
+    if sent_today >= DAILY_CAP:
+        print(f"DAILY CAP reached ({sent_today}/{DAILY_CAP}) — stopping")
+        return
+    print(f"sent today: {sent_today}/{DAILY_CAP}")
     sent = 0
     recipients = set()
     # persistent recipient list for reply_monitor (outbox prunes at 7d)
@@ -215,8 +225,12 @@ def main():
             # timing gate: only send inside prospect's local daytime window
             tz_name = lead_tz(d.get("lead") or {})
             if not send_window_ok(tz_name):
-                print(f" deferred (local off-hours) -> {to}")
+                d["tz"] = tz_name or "unknown"
+                print(f" deferred ({tz_name or 'unknown tz'}) -> {to}")
                 continue
+            if sent_today + sent >= DAILY_CAP:
+                print(" daily cap hit mid-run — stopping")
+                break
             from email.message import EmailMessage
             msg = EmailMessage()
             msg["From"] = GMAIL_USER; msg["To"] = to
@@ -239,7 +253,16 @@ def main():
                 save()          # persist immediately — no duplicate risk
                 time.sleep(20)
             except Exception as e:
-                d["error"] = str(e); print(" FAIL", to, e)
+                d["error"] = str(e)
+                d["error_count"] = d.get("error_count", 0) + 1
+                # 3 strikes -> dead: never retry a failing address again
+                # (protects Gmail reputation + stops infinite loops)
+                if d["error_count"] >= 3:
+                    d["dead"] = True
+                    d["dead_reason"] = f"3 send failures: {str(e)[:80]}"
+                    print(" DEAD after 3 fails ->", to)
+                else:
+                    print(f" FAIL ({d['error_count']}/3) {to} {e}")
                 save()
     # save recipient list for reply_monitor
     if recipients:

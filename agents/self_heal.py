@@ -137,6 +137,17 @@ SEED_FAMILY = [
      "alias": "dispatcher", "quota": "unlimited",
      "watches": ["jobs"], "born": "origin", "reason": "agent freedom",
      "status": "active"},
+    {"id": "warden", "kingdom": "OVERWATCH", "name": "The Warden", "role": "Meta-agent — attacks problems",
+     "parent": "boss", "skills": ["probe", "diagnose", "defend",
+                                   "command"],
+     "tools": ["smtp-probe", "dead-rate-guard", "auto-pause",
+               "capability-escalation", "family-audit"],
+     "permissions": ["pause-system", "spawn-agents", "order-codegen",
+                     "quarantine"],
+     "senses": ["outbox", "drafts", "jobs", "family", "smtp", "state"],
+     "alias": "warden", "quota": "unlimited",
+     "watches": ["system"], "born": "origin", "reason": "meta-cognition",
+     "status": "active"},
 ]
 
 

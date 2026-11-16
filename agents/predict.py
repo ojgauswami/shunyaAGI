@@ -92,7 +92,8 @@ def tg_send(text):
         print("tg fail", e)
 
 
-def score_lead(d):
+def score_lead(d, boost=None):
+    boost = boost or {}
     lead = d.get("lead") or {}
     to = (d.get("to") or "").lower()
     if d.get("sent") or d.get("dead"):
@@ -110,6 +111,9 @@ def score_lead(d):
         s -= 15; reasons.append("has website — weaker pitch")
     if any(p in cat for p in PREMIUM):
         s += 15; reasons.append(f"premium category: {cat}")
+    fb = sum(v for k, v in boost.items() if k and k in cat)
+    if fb:
+        s += fb; reasons.append(f"reply-feedback +{fb}")
     if any(m in addr for m in METROS):
         s += 10; reasons.append("metro market")
     if domain in FREE_MAIL:
@@ -122,15 +126,43 @@ def score_lead(d):
             "name": lead.get("name") or "?", "to": to}
 
 
+def reply_feedback():
+    """Learn from actual replies: categories of businesses that replied
+    get a boost — the model improves with real outcomes."""
+    rep = ROOT / "state" / "replied.json"
+    if not rep.exists():
+        return {}
+    try:
+        addrs = {(r.get("from") or "").lower()
+                 for r in json.loads(rep.read_text())}
+    except Exception:
+        return {}
+    raw = kv_get("outbox")
+    if not raw:
+        return {}
+    try:
+        outbox = json.loads(raw)
+    except Exception:
+        return {}
+    boost = {}
+    for d in outbox:
+        if (d.get("to") or "").lower() in addrs:
+            cat = ((d.get("lead") or {}).get("category") or "").lower()
+            if cat:
+                boost[cat] = boost.get(cat, 0) + 12
+    return boost
+
+
 def main():
     raw = kv_get("outbox")
     if not raw:
         print("no outbox")
         return
     outbox = json.loads(raw)
+    boost = reply_feedback()
     scored = {}
     for d in outbox:
-        r = score_lead(d)
+        r = score_lead(d, boost)
         if r:
             scored[r["to"]] = r
     kv_put("predictions", json.dumps(scored, ensure_ascii=False))
