@@ -35,7 +35,7 @@ CF_API = (f"https://api.cloudflare.com/client/v4/accounts/"
 TG = f"https://api.telegram.org/bot{ENV.get('TELEGRAM_BOT_TOKEN', '')}"
 CHAT = ENV.get("TELEGRAM_USER_ID", "")
 UA = {"User-Agent": "Mozilla/5.0"}
-MAX_PER_RUN = 2
+MAX_PER_RUN = 4
 CATS = ("dentist,lawyer,real_estate,salon,gym,accountant,"
         "chiropractor,veterinary,physiotherapist,photographer")
 
