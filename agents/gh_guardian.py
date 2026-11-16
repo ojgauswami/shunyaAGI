@@ -266,8 +266,9 @@ def main():
     # ---------- Cloud probe: worker alive? ----------
     try:
         import urllib.request as _u
-        wr = _u.urlopen("https://sunny-agi.shunyajd.workers.dev/",
-                        timeout=15)
+        wr = _u.urlopen(_u.Request(
+            "https://sunny-agi.shunyajd.workers.dev/",
+            headers={"User-Agent": "Mozilla/5.0"}), timeout=15)
         if wr.status != 200:
             findings_note = f"worker returned {wr.status}"
             tg_send(f"⚠️ GH GUARDIAN: Cloudflare worker unhealthy "
