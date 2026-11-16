@@ -215,6 +215,67 @@ def main():
             tg_send(f"⚠️ GH GUARDIAN: '{name}' failed — "
                     f"{err[:200] or 'no log tail'}")
 
+    # ---------- WHO WATCHES THE WATCHERS ----------
+    # Guardian also guards itself: checks every critical workflow ran
+    # within its expected interval; stale ones get auto-dispatched.
+    # If Guardian itself failed last run, it can re-run itself via API.
+    EXPECTED_MIN = {
+        "Send Approved Outreach": 35, "Reply Monitor": 35,
+        "Self-Heal Agent": 35, "The Warden (Meta-Agent)": 35,
+        "Agent Job Dispatcher": 20, "GitHub Guardian": 35,
+        "Lead Pipeline": 500, "The Council (Agent Deliberation)": 700,
+    }
+    try:
+        st_ok, blob_ok = gh("/actions/runs?per_page=40")
+        if st_ok == 200:
+            all_runs = json.loads(blob_ok).get("workflow_runs", [])
+            last_seen = {}
+            for r in all_runs:
+                if r["name"] not in last_seen and \
+                        r["status"] == "completed":
+                    last_seen[r["name"]] = r
+            # find workflow ids for dispatch
+            st_w, blob_w = gh("/actions/workflows?per_page=30")
+            wf_ids = {}
+            if st_w == 200:
+                for w in json.loads(blob_w).get("workflows", []):
+                    wf_ids[w["name"]] = w["id"]
+            for wname, max_min in EXPECTED_MIN.items():
+                lr = last_seen.get(wname)
+                if not lr:
+                    continue
+                try:
+                    age_min = (now - datetime.fromisoformat(
+                        lr["created_at"].replace("Z", "+00:00"))
+                        .timestamp()) / 60
+                except Exception:
+                    continue
+                # stale if older than 2.5x expected interval
+                if age_min > max_min * 2.5 and wname in wf_ids:
+                    ds, _ = gh(f"/actions/workflows/{wf_ids[wname]}"
+                               f"/dispatches", method="POST",
+                               body={"ref": "main"})
+                    if ds == 204:
+                        actions.append(
+                            f"revived stale '{wname}' "
+                            f"(last run {age_min/60:.1f}h ago)")
+                        memory_add(f"revived stale workflow '{wname}'")
+    except Exception as e:
+        print("watcher-check fail", e)
+
+    # ---------- Cloud probe: worker alive? ----------
+    try:
+        import urllib.request as _u
+        wr = _u.urlopen("https://sunny-agi.shunyajd.workers.dev/",
+                        timeout=15)
+        if wr.status != 200:
+            findings_note = f"worker returned {wr.status}"
+            tg_send(f"⚠️ GH GUARDIAN: Cloudflare worker unhealthy "
+                    f"({wr.status})")
+    except Exception as e:
+        tg_send(f"⚠️ GH GUARDIAN: Cloudflare worker UNREACHABLE — {e}")
+        memory_add(f"worker unreachable: {e}")
+
     st["rerun_count"] = rerun_count
     st["fail_counts"] = fail_counts
     st["last_run"] = datetime.now(timezone.utc).isoformat()[:16]
