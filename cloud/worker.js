@@ -433,7 +433,7 @@ async function handle(upd, env) {
   if (text.startsWith("/start")) {
     await tg(env, "sendMessage", { chat_id: chat, text:
       "Hey — Sunny here.\n\nI can chat, plan, research leads and draft outreach. " +
-      "Everything client-facing waits for your ✅ approval.\n\nCommands: /status /scan <city> /jobs /memory /remember <note>" });
+      "Everything client-facing waits for your ✅ approval.\n\nCommands: /status /scan <city> /jobs /run <wf> /runs /pause /resume /memory /remember <note>" });
     return;
   }
   if (text.startsWith("/status")) {
@@ -487,6 +487,50 @@ async function handle(upd, env) {
       text: jobs.length ? "Queued jobs:\n" + jobs.map((j, i) =>
         `${i + 1}. ${j.type}: ${j.city} (${j.at.slice(11, 16)}Z)`).join("\n")
         : "No jobs queued." });
+    return;
+  }
+  // remote control — boss can fire ANY workflow on demand
+  if (text.startsWith("/run") || text.startsWith("/runs")) {
+    const GH = "https://api.github.com/repos/ojgauswami/shunyaAGI";
+    const H = { "Authorization": "Bearer " + (env.GH_TOKEN || ""),
+      "Accept": "application/vnd.github+json",
+      "User-Agent": "sunny-ops", "X-GitHub-Api-Version": "2022-11-28" };
+    if (text.startsWith("/runs")) {
+      try {
+        const r = await fetch(GH + "/actions/runs?per_page=8", { headers: H });
+        const d = await r.json();
+        const lines = (d.workflow_runs || []).map(w =>
+          `${w.status === "completed" ? (w.conclusion === "success" ? "✅" : "❌") : "⏳"} ${w.name} — ${w.created_at.slice(5, 16).replace("T", " ")}`);
+        await tg(env, "sendMessage", { chat_id: chat,
+          text: "Recent runs:\n" + (lines.join("\n") || "none") });
+      } catch (e) {
+        await tg(env, "sendMessage", { chat_id: chat, text: "GitHub API error: " + e.message });
+      }
+      return;
+    }
+    const wf = text.slice(4).trim().toLowerCase().replace(/\s+/g, "-");
+    if (!wf) {
+      await tg(env, "sendMessage", { chat_id: chat,
+        text: "Usage: /run <workflow> e.g. /run lead-pipeline\nAvailable: lead-pipeline, send-outreach, reply-monitor, client-hunter, self-heal, agent-dispatch, follow-up, freelance-digest, morning-digest" });
+      return;
+    }
+    try {
+      const lr = await fetch(GH + "/actions/workflows", { headers: H });
+      const ld = await lr.json();
+      const match = (ld.workflows || []).find(w =>
+        w.path.toLowerCase().includes(wf) || w.name.toLowerCase().replace(/\s+/g, "-").includes(wf));
+      if (!match) {
+        await tg(env, "sendMessage", { chat_id: chat, text: `No workflow matching "${wf}".` });
+        return;
+      }
+      const dr = await fetch(GH + "/actions/workflows/" + match.id + "/dispatches",
+        { method: "POST", headers: { ...H, "Content-Type": "application/json" },
+          body: JSON.stringify({ ref: "main" }) });
+      await tg(env, "sendMessage", { chat_id: chat,
+        text: dr.status === 204 ? `🚀 Fired: ${match.name}` : `Dispatch failed (${dr.status})` });
+    } catch (e) {
+      await tg(env, "sendMessage", { chat_id: chat, text: "GitHub error: " + e.message });
+    }
     return;
   }
 
