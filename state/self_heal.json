@@ -1,25 +1,29 @@
 {
   "fixes": 6,
   "spawns": [
-    "Copy Desk Chief"
+    "Copy Desk Chief",
+    "drafts"
   ],
   "last_alert": "",
   "seen_dead": [],
-  "last_run": "2026-11-16T03:05",
+  "last_run": "2026-11-16T08:02",
   "last_stats": {
-    "sent": 7,
-    "pending": 6,
+    "sent": 13,
+    "pending": 0,
     "dead": 0,
     "drafts": 33,
-    "family": 10
+    "family": 11
   },
   "issue_streaks": {
     "outbox": 0,
-    "drafts": 2,
+    "drafts": 3,
     "state": 0,
     "replies": 0,
     "jobs": 0,
     "leads": 0,
     "system": 0
+  },
+  "cap_queued": {
+    "drafts": "2026-11-16T08:02:10.995926+00:00"
   }
 }
