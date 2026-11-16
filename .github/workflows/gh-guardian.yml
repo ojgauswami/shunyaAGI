@@ -1,0 +1,39 @@
+name: GitHub Guardian
+
+on:
+  schedule:
+    - cron: "23,53 * * * *"   # every 30 min — watches for failures
+  workflow_dispatch: {}
+
+concurrency:
+  group: gh-guardian
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Scan failures, diagnose, auto-fix
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
+        run: python agents/gh_guardian.py
+      - name: Commit state
+        run: |
+          git config user.name "shunya-bot"
+          git config user.email "bot@shunya.local"
+          git add state/ || true
+          git diff --cached --quiet || git commit -m "gh-guardian state" && git push || true
