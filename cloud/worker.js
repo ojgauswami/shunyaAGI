@@ -481,6 +481,18 @@ async function handle(upd, env) {
       text: pausing ? "⏸ All email sending PAUSED." : "▶ Sending RESUMED." });
     return;
   }
+  if (text.startsWith("/council")) {
+    const q = text.slice(8).trim();
+    const jobs_c = (await env.KV.get("council", "json")) || {};
+    await env.KV.put("council", JSON.stringify(
+      { question: q || "Strategic review: what should the system focus on next?",
+        options: ["India metros", "UAE/GCC", "US/UK dental",
+                  "Southeast Asia", "Balanced rotation"],
+        at: new Date().toISOString(), by: "boss" }));
+    await tg(env, "sendMessage", { chat_id: chat,
+      text: "🏛 Council convened — agents deliberate within ~15 min (dispatcher cycle). Decision will be posted here." });
+    return;
+  }
   if (text.startsWith("/code")) {
     const task = text.slice(5).trim();
     if (!task) {

@@ -1,0 +1,43 @@
+name: The Council (Agent Deliberation)
+
+on:
+  schedule:
+    - cron: "37 6 * * *"      # daily 12:07 IST strategy session
+    - cron: "37 18 * * *"     # daily 00:07 IST review session
+  workflow_dispatch:
+    inputs:
+      question:
+        description: "Council question"
+        required: false
+
+concurrency:
+  group: council
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  convene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Agents deliberate and decide
+        env:
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
+        run: python agents/council.py ${{ github.event.inputs.question }}
+      - name: Commit state
+        run: |
+          git config user.name "shunya-bot"
+          git config user.email "bot@shunya.local"
+          git add state/ || true
+          git diff --cached --quiet || git commit -m "council decision" && git push || true
