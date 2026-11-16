@@ -169,7 +169,7 @@ export default {
         const listed = await env.KV.list({ prefix: "draft:", limit: 20 });
         for (const k of (listed.keys || []).slice(0, 20)) {
           const d = await env.KV.get(k.name, "json");
-          if (d) drafts.push({
+          if (d && !d.auto) drafts.push({
             id: k.name.slice(6),
             name: (d.lead && d.lead.name) || "?",
             channel: d.channel || (d.meta || "").split(" ")[0] || "?",

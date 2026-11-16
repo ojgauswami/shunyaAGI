@@ -253,6 +253,7 @@ def main(max_leads=10):
             pend[did] = {
                 "meta": f"auto email target={email}",
                 "body": d["message"], "chat": CHAT, "to": email,
+                "auto": True,   # already queued — not a pending approval
                 "preview": preview_url,
                 "lead": {"name": r.get("name"), "category": r.get("category"),
                          "website": r.get("website", ""), "address": r.get("address"),
