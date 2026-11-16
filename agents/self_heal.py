@@ -475,32 +475,67 @@ def main():
                 hired.append(dom)
                 memory_add(f"escalated '{dom}' — hiring Code Smith "
                            f"to write a new capability")
-    # lifecycle: fixers go dormant when their domain stays clean
-    retired = []
+    # evolution: no rest — clean domains become training grounds.
+    # Agent uses idle cycles to upgrade its OWN tools via Code Smith.
+    evolved = []
+    XP_SKILLS = {10: "pattern-recognition", 25: "prediction",
+                 50: "self-optimization", 100: "strategic-planning"}
     for a in fam["agents"]:
-        if a.get("born") == "origin":
-            continue
         watches = a.get("watches") or []
         dirty = any(domain_dirty.get(w, False) for w in watches) or \
             (not watches and any(domain_dirty.values()))
         if dirty:
             a["clean_runs"] = 0
-            if a.get("status") == "dormant":
-                a["status"] = "active"
+            # XP: agent earns experience every run its domain has issues
+            # it helps resolve (fixes already applied this run)
+            if fixes:
+                a["xp"] = a.get("xp", 0) + len(fixes)
         else:
             a["clean_runs"] = a.get("clean_runs", 0) + 1
-            if a["clean_runs"] >= 6 and a.get("status") == "active":
-                a["status"] = "dormant"
-                retired.append(a["name"])
-                memory_add(f"agent '{a['name']}' dormant — "
-                           f"domain clean for 6 runs")
-    if hired or retired:
+            # every 3 clean runs -> agent trains: asks Code Smith to
+            # write an UPGRADE for its own capability (max 1/day/agent)
+            if a["clean_runs"] >= 3 and a["clean_runs"] % 3 == 0 \
+                    and a.get("born") != "origin":
+                aid = a["id"]
+                key = f"evo:{aid}"
+                last = st.get("cap_queued", {}).get(key, "")
+                fresh = True
+                if last:
+                    try:
+                        fresh = (datetime.now(timezone.utc) -
+                                 datetime.fromisoformat(last)
+                                 ).total_seconds() > 86400
+                    except Exception:
+                        fresh = True
+                if fresh:
+                    doms = ",".join(watches) or "general"
+                    task = (f"upgrade:{aid}: agent '{a.get('name','?')}' "
+                            f"owns domain(s) {doms} and has been clean "
+                            f"for {a['clean_runs']} runs with "
+                            f"{a.get('xp', 0)} XP. Write a Python script "
+                            f"that IMPROVES this capability — e.g. better "
+                            f"analysis, prediction, or automation for "
+                            f"{doms}. Make it genuinely useful, stdlib+"
+                            f"requests only, print results to stdout.")
+                    if enqueue_codegen(task, st):
+                        evolved.append(a.get("name", aid))
+                        a["clean_runs"] = 0  # reset cycle after training
+                        memory_add(f"agent '{a.get('name', aid)}' entered "
+                                   f"training — evolving {doms} capability")
+        # skill unlocks by XP
+        xp = a.get("xp", 0)
+        for thresh, sk in XP_SKILLS.items():
+            if xp >= thresh and sk not in (a.get("skills") or []):
+                a.setdefault("skills", []).append(sk)
+                memory_add(f"agent '{a.get('name', a['id'])}' unlocked "
+                           f"skill: {sk} (xp={xp})")
+    if evolved or any(a.get("xp") for a in fam["agents"]):
         save_family(fam)
 
-    if spawned or fixes or hired or retired:
+    if spawned or fixes or hired or evolved:
         save_family(fam)
         st["fixes"] += len(fixes)
-        st["spawns"] = sorted(set(st["spawns"] + spawned + hired))
+        st["spawns"] = sorted(set(st["spawns"] + spawned + hired + evolved))
 
     # learnings to memory (bounded)
     for f_ in fixes[:5]:
@@ -524,9 +559,9 @@ def main():
     if hired:
         msg.append("💼 Hired help (Code Smith writing new tools):\n"
                    + "\n".join(f"• {h}" for h in hired))
-    if retired:
-        msg.append("😴 Agents retired to sleep:\n"
-                   + "\n".join(f"• {r}" for r in retired))
+    if evolved:
+        msg.append("🧠 Agents training (evolving their tools):\n"
+                   + "\n".join(f"• {e}" for e in evolved))
     if issues and not fixes:
         msg.append("⚠ SYSTEM:\n" + "\n".join(f"• {i}" for i in issues[:4]))
     if msg:

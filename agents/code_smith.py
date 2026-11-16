@@ -125,6 +125,49 @@ def safe_run(path):
         return -1, str(e)
 
 
+def teach_agent(fname, task, worked):
+    """Register generated tool on the requesting agent's registry
+    entry — the agent permanently gains the new skill."""
+    try:
+        raw = kv_get("agent_family")
+        if not raw:
+            return
+        fam = json.loads(raw)
+        agents = fam.get("agents", [])
+        target = None
+        # upgrade:<agent_id>:...  -> direct student
+        m = re.match(r"upgrade:([a-z0-9-]+):", task)
+        if m:
+            target = next((a for a in agents if a.get("id") == m.group(1)),
+                          None)
+        # <domain>: ... escalation -> find agents watching that domain
+        if not target and ":" in task:
+            dom = task.split(":", 1)[0].strip().lower()
+            target = next((a for a in agents
+                           if dom in [w.lower() for w in
+                                      (a.get("watches") or [])]), None)
+        if not target:
+            target = next((a for a in agents if a.get("id") == "boss"),
+                          None)
+        if not target:
+            return
+        skill = f"tool:{fname}" + ("" if worked else " (untested)")
+        target.setdefault("skills", [])
+        if skill not in target["skills"]:
+            target["skills"].append(skill)
+        target.setdefault("learned", []).append(
+            {"tool": fname, "task": task[:150],
+             "at": datetime.now(timezone.utc).isoformat()[:16],
+             "worked": worked})
+        target["xp"] = target.get("xp", 0) + (5 if worked else 1)
+        kv_put("agent_family", json.dumps(fam, ensure_ascii=False))
+        if worked:
+            tg_send(f"🎓 {target.get('name', target['id'])} learned "
+                    f"new skill: {fname}")
+    except Exception as e:
+        print("teach fail", e)
+
+
 def main():
     raw = kv_get("jobs")
     if not raw:
@@ -171,7 +214,11 @@ def main():
                 f"Task: {task[:120]}\n"
                 f"{status}\nOutput:\n{out[:800]}")
         else:
+            status = "saved (not run)"
             results.append(f"🛠 Code saved (not run): {fname}\nTask: {task[:120]}")
+        # TEACHING: register the new tool as a permanent skill on the
+        # agent that requested it — it literally learns the capability
+        teach_agent(fname, task, status.startswith("✅"))
 
     # write back queue: consumed codegen jobs removed, others kept
     kv_put("jobs", json.dumps(other + code_jobs[MAX_PER_RUN:]))

@@ -5,7 +5,7 @@
   ],
   "last_alert": "",
   "seen_dead": [],
-  "last_run": "2026-11-16T02:56",
+  "last_run": "2026-11-16T03:05",
   "last_stats": {
     "sent": 7,
     "pending": 6,
@@ -15,7 +15,7 @@
   },
   "issue_streaks": {
     "outbox": 0,
-    "drafts": 1,
+    "drafts": 2,
     "state": 0,
     "replies": 0,
     "jobs": 0,
