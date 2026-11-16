@@ -234,6 +234,16 @@ def main():
             from email.message import EmailMessage
             msg = EmailMessage()
             msg["From"] = GMAIL_USER; msg["To"] = to
+            # agent identity: replies route back tagged per-agent
+            # (plus-addressing delivers to same inbox, reply_monitor
+            # can attribute which agent's mail got the reply)
+            agent_tag = re.sub(r"[^a-z0-9]", "",
+                               (d.get("agent") or "sender").lower())[:15]
+            try:
+                local, domain = GMAIL_USER.split("@", 1)
+                msg["Reply-To"] = f"{local}+{agent_tag}@{domain}"
+            except Exception:
+                pass
             lead_name = d.get('lead',{}).get('name','your business')
             msg["Subject"] = (d.get("subject") or "").strip() or \
                 f"Quick question about {lead_name}'s website"
