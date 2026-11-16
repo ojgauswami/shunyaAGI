@@ -116,26 +116,37 @@ def main():
         except Exception as e:
             print("groq fail", to, e); continue
 
-        did = f"fu_{int(now)}_{n}"
-        item = {"meta": f"followup email target={to}",
-                "body": msg, "chat": CHAT, "to": to,
+        # FULL AUTO mode — queue straight into outbox, no approval gate.
+        # Sender picks it up on its next timezone-safe run.
+        item = {"to": to, "body": msg,
+                "subject": f"Re: Quick question about {name}'s website",
                 "lead": {"name": lead.get("name"), "category": lead.get("category"),
-                         "website": lead.get("website"), "address": lead.get("address")}}
-        kv("PUT", f"draft:{did}", json.dumps(item).encode())
-        kb = json.dumps({"inline_keyboard": [[
-            {"text": "✅ Approve", "callback_data": f"ap:{did}"},
-            {"text": "❌ Reject", "callback_data": f"rj:{did}"}]]})
-        text = (f"FOLLOW-UP #{n+1} - {name}\nTo: {to}\n\n{msg[:1200]}\n\n"
-                f"Approve = queues bump email.")
-        data = urllib.parse.urlencode({
-            "chat_id": CHAT, "text": text,
-            "reply_markup": kb}).encode()
+                         "website": lead.get("website"), "address": lead.get("address"),
+                         "_src": lead.get("_src", "")},
+                "followup": True, "auto": True}
         try:
+            st_o, raw_o = kv("GET", "outbox")
+            cur = json.loads(raw_o) if st_o == 200 and raw_o else []
+            # dedupe: never queue a follow-up twice for same address
+            if not any((x.get("to") or "").lower() == to and
+                       x.get("followup") for x in cur):
+                cur.append(item)
+                kv("PUT", "outbox", json.dumps(cur, ensure_ascii=False).encode())
+            else:
+                print("followup already queued ->", to)
+        except Exception as e:
+            print("outbox queue fail", to, e); continue
+
+        # FYI ping — no buttons needed in auto mode
+        text = (f"📬 FOLLOW-UP queued (auto)\n{name}\nTo: {to}\n\n{msg[:400]}")
+        try:
+            data = urllib.parse.urlencode({
+                "chat_id": CHAT, "text": text}).encode()
             urllib.request.urlopen(urllib.request.Request(
                 TG + "/sendMessage", data=data, headers=UA), timeout=30)
         except Exception as e:
             print("tg fail:", e)
-        fu[to] = {"at": now, "did": did}
+        fu[to] = {"at": now, "queued": True}
         n += 1
         time.sleep(0.5)
 

@@ -164,7 +164,8 @@ def main():
     if st == 404 or not raw:
         print("outbox empty"); return
     outbox = json.loads(raw)
-    pending = [d for d in outbox if not d.get("sent")]
+    pending = [d for d in outbox
+               if not d.get("sent") and not d.get("dead")]
     if not pending:
         print("nothing to send"); return
     # boss pause switch (dashboard /dash -> Pause Sending)
@@ -219,7 +220,9 @@ def main():
             from email.message import EmailMessage
             msg = EmailMessage()
             msg["From"] = GMAIL_USER; msg["To"] = to
-            msg["Subject"] = f"Quick question about {d.get('lead',{}).get('name','your business')}'s website"
+            lead_name = d.get('lead',{}).get('name','your business')
+            msg["Subject"] = (d.get("subject") or "").strip() or \
+                f"Quick question about {lead_name}'s website"
             body = re.sub(r"^Subject:[^\n]*\n+", "", d.get("body","").strip())
             if "no thanks" not in body.lower():
                 body += ("\n\n—\nOm Puri · Shunya InfoTech · Ahmedabad\n"
