@@ -42,5 +42,5 @@ jobs:
         run: |
           git config user.name "shunya-bot"
           git config user.email "bot@shunya.local"
-          git add -A agents_gen/ state/ 2>/dev/null || true
+          git add -A agents_gen/ state/ leads/ 2>/dev/null || true
           git diff --cached --quiet || git commit -m "code-smith output" && git push || true

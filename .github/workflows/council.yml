@@ -39,5 +39,5 @@ jobs:
         run: |
           git config user.name "shunya-bot"
           git config user.email "bot@shunya.local"
-          git add state/ || true
+          git add state/ leads/ || true
           git diff --cached --quiet || git commit -m "council decision" && git push || true

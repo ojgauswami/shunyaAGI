@@ -36,7 +36,7 @@ jobs:
         run: |
           git config user.name "sunny-bot"
           git config user.email "bot@shunya.local"
-          git add state/ || true
+          git add state/ leads/ || true
           if ! git diff --cached --quiet; then
             git commit -m "bot state update" || true
             git push || true

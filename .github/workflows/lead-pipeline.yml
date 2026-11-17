@@ -157,7 +157,7 @@ jobs:
           EOF
           git config user.name "sunny-bot"
           git config user.email "bot@shunya.local"
-          git add state/ || true
+          git add state/ leads/ || true
           if ! git diff --cached --quiet; then
             git commit -m "pipeline drafts state" || true
             git push || true
