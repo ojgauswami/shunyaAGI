@@ -11,6 +11,46 @@ try:
     from zoneinfo import ZoneInfo
 except ImportError:
     ZoneInfo = None
+try:
+    from trace import trace
+except Exception:
+    def trace(*a, **k): pass
+
+EVALS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                     "..", "state", "evals.jsonl")
+
+
+def eval_draft(d, to):
+    """Harness 'evals' pillar — score outgoing draft quality so reply
+    outcomes can later be correlated with message quality (video 1)."""
+    s, reasons = 50, []
+    body = d.get("body") or ""
+    subj = (d.get("subject") or "").strip()
+    name = ((d.get("lead") or {}).get("name") or "").split()
+    first = name[0].lower() if name else ""
+    if first and len(first) > 2 and first in body.lower():
+        s += 15; reasons.append("personalized-name")
+    if "?" in body:
+        s += 10; reasons.append("question-cta")
+    if 150 <= len(body) <= 1600:
+        s += 10; reasons.append("length-ok")
+    elif len(body) < 80:
+        s -= 15; reasons.append("too-short")
+    if subj and len(subj) <= 90:
+        s += 10; reasons.append("subject-ok")
+    if d.get("agent"):
+        s += 5; reasons.append("agent-tagged")
+    return {"score": max(0, min(100, s)), "reasons": reasons,
+            "to": to, "at": time.time()}
+
+
+def log_eval(ev):
+    try:
+        os.makedirs(os.path.dirname(EVALS), exist_ok=True)
+        with open(EVALS, "a", encoding="utf-8") as f:
+            f.write(json.dumps(ev, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
 
 # city substring (lowercase) -> IANA timezone, for our scrape rotation
 CITY_TZ = {
@@ -222,6 +262,10 @@ def main():
                 print(" DEAD (no email) ->", str(d.get("lead", {}).get("name")))
                 save()
                 continue
+            # exponential backoff — failed items wait longer each strike
+            ra = d.get("retry_after", 0)
+            if ra and time.time() < ra:
+                continue
             # timing gate: only send inside prospect's local daytime window
             tz_name = lead_tz(d.get("lead") or {})
             if not send_window_ok(tz_name):
@@ -257,14 +301,23 @@ def main():
             try:
                 s.send_message(msg)
                 d["sent"] = True; d["sent_at"] = time.time()
+                ev = eval_draft(d, to)
+                log_eval(ev)
+                trace("sender", "sent", to=to, agent=agent_tag,
+                      eval_score=ev["score"], tz=tz_name or "unknown")
                 recipients.add(to.lower())
                 sent += 1
-                print(" sent ->", to)
+                print(f" sent -> {to} [eval {ev['score']}]")
                 save()          # persist immediately — no duplicate risk
                 time.sleep(20)
             except Exception as e:
                 d["error"] = str(e)
                 d["error_count"] = d.get("error_count", 0) + 1
+                # exponential backoff: 30m, 1h, 2h, ... capped 6h
+                d["retry_after"] = time.time() + min(
+                    1800 * (2 ** d["error_count"]), 6 * 3600)
+                trace("sender", "send-fail", to=to,
+                      errors=d["error_count"], err=str(e)[:120])
                 # 3 strikes -> dead: never retry a failing address again
                 # (protects Gmail reputation + stops infinite loops)
                 if d["error_count"] >= 3:

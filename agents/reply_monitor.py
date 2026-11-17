@@ -17,8 +17,13 @@ from datetime import datetime, timedelta
 from email.utils import parseaddr
 from email.header import decode_header, make_header
 from pathlib import Path
+try:
+    from trace import trace
+except Exception:
+    def trace(*a, **k): pass
 
 ROOT = Path(__file__).resolve().parent.parent
+EVALS_FILE = ROOT / "state" / "evals.jsonl"
 STATE = ROOT / "state" / "replied.json"
 ENV = {}
 ENV_FILE = ROOT / ".env"
@@ -144,6 +149,23 @@ def load_recipients():
     return recips, leads
 
 
+def eval_score_for(addr):
+    """Latest draft-eval score for this recipient (feedback pillar)."""
+    best = None
+    try:
+        for line in EVALS_FILE.read_text(encoding="utf-8",
+                                         errors="replace").splitlines()[-1000:]:
+            try:
+                e = json.loads(line)
+            except Exception:
+                continue
+            if (e.get("to") or "").lower() == addr:
+                best = e.get("score")
+    except Exception:
+        pass
+    return best
+
+
 def main():
     if not all([TOKEN, ACC, KV]):
         print("CF env missing — need CF_TOKEN/CF_ACCOUNT_ID/CF_KV_ID")
@@ -221,9 +243,13 @@ def main():
             lead = leads.get(frm_addr, "")
             subject = dec_header(msg.get("Subject"))
             snippet = body_text(msg)
+            escore = eval_score_for(frm_addr)
+            trace("monitor", "reply-found", frm=frm_addr,
+                  lead=lead or None, eval_score=escore)
             replies.append({
                 "msg_id": msgid, "from": frm_addr, "at": time.time(),
                 "subject": subject, "snippet": snippet, "lead": lead,
+                "eval_score": escore,
             })
             seen.add(msgid)
         m.logout()
@@ -241,8 +267,10 @@ def main():
     alerted = 0
     for r in replies:
         who = r["lead"] or r["from"]
+        eval_tag = (f"\nDraft quality score: {r['eval_score']}/100"
+                    if r.get("eval_score") is not None else "")
         text = (f"🔔 REPLY from {who}\n"
-                f"Subject: {r['subject']}\n\n"
+                f"Subject: {r['subject']}{eval_tag}\n\n"
                 f"{r['snippet']}\n\n"
                 f"Lead: {r['lead'] or 'unknown'}")
         try:

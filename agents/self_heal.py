@@ -150,6 +150,24 @@ SEED_FAMILY = [
      "status": "active"},
 ]
 
+# CrewAI-style role boundaries (video 2): explicit "may NOT" constraints
+# per agent — agents discuss freely but stay in their lane. Prevents
+# scope creep (e.g., hunter never sends email, sender never scrapes).
+BOUNDARIES = {
+    "boss":       ["no-direct-send", "no-scrape", "no-credential-access"],
+    "hunter":     ["no-email-send", "no-draft-write", "no-state-edit"],
+    "researcher": ["no-email-send", "no-outreach-copy", "read-only-leads"],
+    "writer":     ["no-send", "no-scrape", "no-inbox-access"],
+    "sender":     ["no-scrape", "no-draft-write", "no-inbox-read"],
+    "monitor":    ["no-send", "no-scrape", "alert-only"],
+    "scout":      ["no-email-send", "no-client-contact", "intel-only"],
+    "healer":     ["no-send", "no-client-contact", "no-credential-change"],
+    "dispatcher": ["no-send", "no-draft-write", "jobs-only"],
+    "warden":     ["no-send", "no-client-contact", "defend-only"],
+}
+for _a in SEED_FAMILY:
+    _a.setdefault("boundaries", BOUNDARIES.get(_a["id"], ["stay-in-role"]))
+
 
 def kv_get(key):
     try:

@@ -115,6 +115,12 @@ def main():
     for job in batch:
         ok, info = run_scan(job["city"])
         (done if ok else failed).append(f"{job['city']}: {info}")
+        try:
+            from trace import trace
+            trace("dispatcher", "scan-done" if ok else "scan-fail",
+                  city=job["city"], info=str(info)[:200])
+        except Exception:
+            pass
 
     remaining_scans = scans[MAX_PER_RUN:]
     kv_put("jobs", json.dumps(others + remaining_scans))

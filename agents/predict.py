@@ -145,11 +145,30 @@ def reply_feedback():
     except Exception:
         return {}
     boost = {}
+    # eval-weighted feedback (harness 'evals' pillar): replies to
+    # high-quality drafts are a STRONGER learning signal than replies
+    # to weak drafts — weight the category boost accordingly.
+    evals = {}
+    ep = ROOT / "state" / "evals.jsonl"
+    if ep.exists():
+        try:
+            for line in ep.read_text(encoding="utf-8",
+                                     errors="replace").splitlines()[-2000:]:
+                try:
+                    e = json.loads(line)
+                    evals[(e.get("to") or "").lower()] = e.get("score", 50)
+                except Exception:
+                    pass
+        except Exception:
+            pass
     for d in outbox:
-        if (d.get("to") or "").lower() in addrs:
+        to = (d.get("to") or "").lower()
+        if to in addrs:
             cat = ((d.get("lead") or {}).get("category") or "").lower()
             if cat:
-                boost[cat] = boost.get(cat, 0) + 12
+                escore = evals.get(to, 50)
+                pts = 8 + (10 if escore >= 80 else 4 if escore >= 60 else 0)
+                boost[cat] = boost.get(cat, 0) + pts
     return boost
 
 
