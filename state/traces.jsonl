@@ -1,0 +1,1 @@
+{"ts": 1795023775.5, "agent": "sender", "event": "send-fail", "to": "tandoorworkz@gmail.com", "errors": 1, "err": "trace() got multiple values for argument 'agent'"}
