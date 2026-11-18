@@ -1,11 +1,11 @@
 {
   "rerun_count": 2,
   "fail_counts": {
-    "Self-Heal Agent": 6,
-    "Lead Pipeline": 10,
-    "Agent Job Dispatcher": 21,
-    "The Council (Agent Deliberation)": 6,
-    "Send Approved Outreach": 6
+    "Self-Heal Agent": 7,
+    "Lead Pipeline": 12,
+    "Agent Job Dispatcher": 25,
+    "The Council (Agent Deliberation)": 7,
+    "Send Approved Outreach": 7
   },
-  "last_run": "2026-11-18T13:13"
+  "last_run": "2026-11-18T21:29"
 }
