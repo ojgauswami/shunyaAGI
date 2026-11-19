@@ -152,10 +152,10 @@ th{color:var(--dim2);font-size:8px;letter-spacing:1.5px;text-transform:uppercase
 .notein input{flex:1;background:var(--chip);border:1px solid var(--line);border-radius:11px;padding:12px;color:var(--txt);font-family:inherit;font-size:11px;outline:none}
 .notein input:focus{border-color:var(--acc);box-shadow:0 0 10px #58a6ff33}
 .notein button{background:#1d3a5f;color:#8fd0ff;border:1px solid #58a6ff;border-radius:11px;padding:0 16px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer}
-/* ---- fullscreen chat (WhatsApp-style) ---- */
-#v_chat{height:calc(100vh - 175px);min-height:420px;display:none;flex-direction:column}
-#v_chat.on{display:flex}
-#chathead{display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(135deg,#0d1f3d,#0a1628);border:1px solid var(--line);border-radius:14px;margin-bottom:8px;position:sticky;top:0;z-index:5}
+/* ---- TRUE fullscreen chat overlay ---- */
+#v_chat{position:fixed;inset:0;z-index:60;background:var(--bg);display:none;flex-direction:column;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.ch-back{background:none;border:none;color:var(--acc2);font-size:26px;padding:0 8px 0 0;cursor:pointer;line-height:1}
+#chathead{display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(135deg,#0d1f3d,#0a1628);border:1px solid var(--line);border-radius:14px;margin-bottom:8px;flex-shrink:0}
 #chathead .av.bot{font-size:22px;animation:botwave 2.4s ease-in-out infinite;transform-origin:70% 70%}
 @keyframes botwave{0%,100%{transform:rotate(0)}25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
 #chathead .ch-name{font-size:13px;font-weight:800;letter-spacing:1.5px;color:var(--acc2);line-height:1.1}
@@ -223,6 +223,7 @@ th{color:var(--dim2);font-size:8px;letter-spacing:1.5px;text-transform:uppercase
   </div>
   <div id="v_chat" class="vw">
     <div id="chathead">
+      <button class="ch-back" onclick="tab('sys')">‹</button>
       <div class="av bot">🤖</div>
       <div class="ch-name">SUNNY<small>Shunya Ops · online · full control</small></div>
       <div class="ch-dot"></div>
@@ -385,7 +386,8 @@ async function loadChat(){
     +'<div class="msg '+(mine?'user':'sunny')+'">'+esc(m.text||'')
     +'<span class="mt">'+new Date(m.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'</span></div></div>';
   }).join('')||'<div class="empty">Say anything — "scan Jaipur", "run pipeline", "pause", "status"...</div>';
-  el.scrollTop=el.scrollHeight;
+  // only autoscroll if user is near bottom — don't jump while reading
+  if(el.scrollHeight-el.scrollTop-el.clientHeight<120)el.scrollTop=el.scrollHeight;
  }catch(e){}
 }
 async function sendChat(){
