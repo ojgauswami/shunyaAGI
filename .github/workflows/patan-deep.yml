@@ -1,0 +1,65 @@
+name: Patan Deep Scrape
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  deep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Deep-scrape Patan + nearby Gujarat towns (doctors focus)
+        run: |
+          # EXHAUSTIVE — every named business + doctor categories first
+          DOCS="doctor,dentist,clinic,hospital,chiropractor,veterinary,physiotherapist"
+          ALL="dentist,doctor,clinic,lawyer,accountant,chiropractor,veterinary,salon,gym,restaurant,cafe,hotel,pharmacy,car_repair,car_wash,car_detailing,hospital,company,events,mall,co_working,it_company,insurance,travel,university"
+          AREAS=(
+            "Patan, Gujarat, India"
+            "Mehsana, Gujarat, India"
+            "Vijapur, Gujarat, India"
+            "Unjha, Gujarat, India"
+            "Sidhpur, Gujarat, India"
+            "Kadi, Gujarat, India"
+            "Radhanpur, Gujarat, India"
+            "Deesa, Gujarat, India"
+            "Palanpur, Gujarat, India"
+            "Idar, Gujarat, India"
+            "Bhachau, Gujarat, India"
+            "Anjar, Kutch, Gujarat, India"
+          )
+          for AREA in "${AREAS[@]}"; do
+            echo "=== DEEP: $AREA ==="
+            python -X utf8 agents/osm_scraper.py "$AREA" "$ALL" --deep || true
+            sleep 2
+          done
+
+      - name: Audit new leads
+        run: |
+          ls -t leads/osm_*.csv | head -20 | while read -r f; do
+            python -X utf8 agents/research_lead.py "$f" || true
+          done
+
+      - name: Rebuild geo map
+        env:
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+        run: python -X utf8 agents/build_geo.py || true
+
+      - name: Commit leads + state
+        run: |
+          git config user.name "sunny-bot"
+          git config user.email "bot@shunya.local"
+          git add state/ leads/ || true
+          if ! git diff --cached --quiet; then
+            git commit -m "patan region deep scrape" || true
+            git push || true
+          fi
