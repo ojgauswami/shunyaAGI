@@ -26,7 +26,21 @@ jobs:
         run: |
           # ORDER MATTERS: premium Ahmedabad/Gandhinagar zones FIRST (today=India),
           # then other India cities, then international
-          CITIES=("SG Highway, Ahmedabad, Gujarat, India" \
+          CITIES=("Swarnim Business Hub, Ahmedabad, Gujarat, India" \
+                  "Gota, Ahmedabad, Gujarat, India" \
+                  "Kudasan, Ahmedabad, Gujarat, India" \
+                  "Nikol, Ahmedabad, Gujarat, India" \
+                  "Jagatpur, Ahmedabad, Gujarat, India" \
+                  "Vastral, Ahmedabad, Gujarat, India" \
+                  "Odhav, Ahmedabad, Gujarat, India" \
+                  "Sabarmati, Ahmedabad, Gujarat, India" \
+                  "Paldi, Ahmedabad, Gujarat, India" \
+                  "Navrangpura, Ahmedabad, Gujarat, India" \
+                  "Ellisbridge, Ahmedabad, Gujarat, India" \
+                  "Bopal, Ahmedabad, Gujarat, India" \
+                  "Jodhpur, Ahmedabad, Gujarat, India" \
+                  "Science City, Ahmedabad, Gujarat, India" \
+                  "SG Highway, Ahmedabad, Gujarat, India" \
                   "Prahladnagar, Ahmedabad, Gujarat, India" \
                   "Bodakdev, Ahmedabad, Gujarat, India" \
                   "Satellite, Ahmedabad, Gujarat, India" \
@@ -121,6 +135,13 @@ jobs:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_KV_ID: ${{ secrets.CF_KV_ID }}
         run: python cloud/push_drafts.py
+
+      - name: Rebuild geo map from real lead counts
+        env:
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+        run: python -X utf8 agents/build_geo.py || true
 
       - name: Persist bot state (draft approvals + campaign progress)
         run: |

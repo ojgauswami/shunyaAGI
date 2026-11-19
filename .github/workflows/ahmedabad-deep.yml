@@ -1,0 +1,84 @@
+name: Ahmedabad Deep Scrape
+
+on:
+  workflow_dispatch: {}    # manual trigger
+  schedule:
+    - cron: "15 4 * * 1"    # weekly Monday ~9:45am IST refresh
+
+permissions:
+  contents: write
+
+jobs:
+  deep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Deep-scrape Ahmedabad + Swarnim Business Hub areas
+        run: |
+          # EXHAUSTIVE mode (--deep): every named business POI
+          # (shop/office/amenity/leisure/tourism/craft) + all contact fields
+          # (name, phone, email, website, FB, Instagram, hours, brand,
+          #  operator, address) — "each and every business" coverage.
+          CATS="dentist,lawyer,accountant,chiropractor,veterinary,salon,gym,restaurant,cafe,hotel,pharmacy,car_repair,car_wash,car_detailing,hospital,company,events,mall,co_working,it_company,clinic,doctor,insurance,travel,university"
+          AREAS=(
+            "Swarnim Business Hub, Ahmedabad, Gujarat, India"
+            "Swarnim Business Hub 1, Ahmedabad, Gujarat, India"
+            "Gota, Ahmedabad, Gujarat, India"
+            "Kudasan, Ahmedabad, Gujarat, India"
+            "Nikol, Ahmedabad, Gujarat, India"
+            "Jagatpur, Ahmedabad, Gujarat, India"
+            "Vastral, Ahmedabad, Gujarat, India"
+            "Odhav, Ahmedabad, Gujarat, India"
+            "Sabarmati, Ahmedabad, Gujarat, India"
+            "Paldi, Ahmedabad, Gujarat, India"
+            "Navrangpura, Ahmedabad, Gujarat, India"
+            "Ellisbridge, Ahmedabad, Gujarat, India"
+            "Bopal, Ahmedabad, Gujarat, India"
+            "Jodhpur, Ahmedabad, Gujarat, India"
+            "Science City, Ahmedabad, Gujarat, India"
+            "Thaltej, Ahmedabad, Gujarat, India"
+            "Bodakdev, Ahmedabad, Gujarat, India"
+            "Satellite, Ahmedabad, Gujarat, India"
+            "Prahladnagar, Ahmedabad, Gujarat, India"
+            "SG Highway, Ahmedabad, Gujarat, India"
+            "Maninagar, Ahmedabad, Gujarat, India"
+            "Naranpura, Ahmedabad, Gujarat, India"
+            "Ambawadi, Ahmedabad, Gujarat, India"
+            "Vastrapur, Ahmedabad, Gujarat, India"
+            "Zundal, Gandhinagar, Gujarat, India"
+            "Koba, Gandhinagar, Gujarat, India"
+          )
+          for AREA in "${AREAS[@]}"; do
+            echo "=== DEEP: $AREA ==="
+            python -X utf8 agents/osm_scraper.py "$AREA" "$CATS" --deep || true
+            sleep 2
+          done
+
+      - name: Audit new leads
+        run: |
+          ls -t leads/osm_*.csv | head -30 | while read -r f; do
+            python -X utf8 agents/research_lead.py "$f" || true
+          done
+
+      - name: Rebuild geo map from real lead counts
+        env:
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+        run: python -X utf8 agents/build_geo.py
+
+      - name: Commit leads + state
+        run: |
+          git config user.name "sunny-bot"
+          git config user.email "bot@shunya.local"
+          git add state/ leads/ || true
+          if ! git diff --cached --quiet; then
+            git commit -m "ahmedabad deep scrape" || true
+            git push || true
+          fi
