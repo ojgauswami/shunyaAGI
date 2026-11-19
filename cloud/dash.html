@@ -359,6 +359,12 @@ function loop(){
 }
 function tab(t){SFX.open();
  cur=t;
+ // chat must escape #sheet — backdrop-filter/transform on sheet traps
+ // position:fixed descendants, so reparent to body for true fullscreen
+ if(t==='chat'&&!window._chatMoved){
+  document.body.appendChild(document.getElementById('v_chat'));
+  window._chatMoved=1;
+ }
  ['sys','drafts','out','world','chat','mem'].forEach(function(x){
   document.getElementById('v_'+x).style.display=(x===t?(x==='chat'?'flex':'block'):'none');
   document.getElementById('t_'+x).className=(x===t?'on':'');
