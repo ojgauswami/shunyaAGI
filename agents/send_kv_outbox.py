@@ -301,6 +301,7 @@ def main():
             try:
                 s.send_message(msg)
                 d["sent"] = True; d["sent_at"] = time.time()
+                d["stage"] = "sent"   # lead state machine
                 ev = eval_draft(d, to)
                 log_eval(ev)
                 trace("sender", "sent", to=to, agent=agent_tag,

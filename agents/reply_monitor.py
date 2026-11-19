@@ -149,6 +149,39 @@ def load_recipients():
     return recips, leads
 
 
+def kv_put(key, obj):
+    try:
+        req = urllib.request.Request(
+            f"{API}/values/{urllib.parse.quote(key, safe='')}",
+            method="PUT", data=json.dumps(obj).encode(),
+            headers={"Authorization": f"Bearer {TOKEN}",
+                     "Content-Type": "text/plain"})
+        urllib.request.urlopen(req, timeout=30).read()
+    except Exception as e:
+        print("kv_put fail", key, e)
+
+
+def mark_replied(addrs):
+    """Lead state machine: sent -> replied. Updates KV outbox stages."""
+    try:
+        raw = kv_get("outbox")
+        if not raw:
+            return
+        outbox = json.loads(raw)
+        changed = False
+        for d in outbox:
+            if (d.get("to") or "").lower() in addrs and \
+                    d.get("stage") == "sent":
+                d["stage"] = "replied"
+                d["replied_at"] = time.time()
+                changed = True
+        if changed:
+            kv_put("outbox", outbox)
+            print("outbox stages updated -> replied")
+    except Exception as e:
+        print("mark_replied fail:", e)
+
+
 def eval_score_for(addr):
     """Latest draft-eval score for this recipient (feedback pillar)."""
     best = None
@@ -260,6 +293,10 @@ def main():
         print(f"IMAP connection failed: {e}")
         return
 
+    if replies:
+        mark_replied({(r.get("from") or "").lower() for r in replies})
+        trace("monitor", "stages-marked",
+              n=len({(r.get("from") or "").lower() for r in replies}))
     history.extend({"msg_id": r["msg_id"], "from": r["from"],
                     "at": r["at"]} for r in replies)
     STATE.write_text(json.dumps(history[-500:], indent=1))

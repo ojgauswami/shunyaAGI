@@ -26,6 +26,43 @@ CF_API = (f"https://api.cloudflare.com/client/v4/accounts/"
           f"{ENV.get('CF_ACCOUNT_ID','')}/storage/kv/namespaces/"
           f"{ENV.get('CF_KV_ID','')}")
 
+def kv_get(key):
+    if not (ENV.get("CF_TOKEN") and ENV.get("CF_ACCOUNT_ID")
+            and ENV.get("CF_KV_ID")):
+        return None
+    try:
+        req = urllib.request.Request(
+            f"{CF_API}/values/{urllib.parse.quote(key, safe='')}",
+            headers={"Authorization": f"Bearer {ENV['CF_TOKEN']}"})
+        return urllib.request.urlopen(req, timeout=20).read().decode()
+    except Exception:
+        return None
+
+
+def council_strategy():
+    """Council->pipeline wire: agents' deliberated decision steers
+    drafting angle/priority. Only used if fresh (<72h)."""
+    raw = kv_get("strategy")
+    if not raw:
+        return ""
+    try:
+        s = json.loads(raw)
+        at = s.get("at", "")
+        # freshness: ISO 'YYYY-MM-DDTHH:MM' — reject if >72h old
+        try:
+            from datetime import datetime, timezone, timedelta
+            ts = datetime.fromisoformat(at).replace(tzinfo=timezone.utc)
+            if datetime.now(timezone.utc) - ts > timedelta(hours=72):
+                return ""
+        except Exception:
+            pass
+        dec = (s.get("decision") or "")[:400]
+        return (f"COUNCIL STRATEGY (agent council decided — align angle "
+                f"and emphasis): {dec}\n") if dec else ""
+    except Exception:
+        return ""
+
+
 def kv_put(key, obj):
     """Best-effort KV write so card buttons work immediately —
     no dependence on a separate push step or state-commit timing."""
@@ -136,6 +173,9 @@ def main(max_leads=10):
            if f"{(r.get('name') or '').lower()}|{r.get('address','')}"
            not in done]
     hot = hot[:max_leads]
+    strat_note = council_strategy()
+    if strat_note:
+        print("council strategy loaded -> steering drafts")
     print(f"{len(hot)} hot leads -> drafting (no-website first)...")
     drafts = []
     for r in hot:
@@ -169,7 +209,7 @@ def main(max_leads=10):
         prompt = (f"Business: {r['name']}\nCategory: {r['category']}\n"
                   f"Location: {r['address']}\nSite: {r.get('website') or 'NONE'}\n"
                   f"Facebook: {r.get('facebook','')} | Instagram: {r.get('instagram','')}\n"
-                  f"{pitch}\n{region_note}\n"
+                  f"{pitch}\n{region_note}\n{strat_note}"
                   f"Rating: {r.get('rating','')} | "
                   f"Email: {r.get('email','')} | Phone: {r.get('phone','')}\n\n"
                   f"Write the first-touch message.")
@@ -244,6 +284,7 @@ def main(max_leads=10):
         if is_auto:
             auto_out.append({
                 "to": email, "body": d["message"], "auto": True,
+                "stage": "queued",   # lead state machine: queued->sent->replied
                 "lead": {"name": r.get("name"), "category": r.get("category"),
                          "website": r.get("website", ""), "address": r.get("address"),
                          "_src": r.get("_src", "")},
