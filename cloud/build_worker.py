@@ -216,6 +216,31 @@ export default {
       }), { headers: { "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*" } });
     }
+    // ---- dashboard chat console (WhatsApp-style) ----
+    if (url.pathname === "/dash/chat") {
+      if (request.method === "GET") {
+        const log = (await env.KV.get("chatlog", "json")) || [];
+        return new Response(JSON.stringify(log), { headers: {
+          "Content-Type": "application/json",
+          "Access-Control-Allow-Origin": "*" } });
+      }
+      if (request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const text = String(body.text || "").slice(0, 2000).trim();
+        if (!text) return new Response('{"ok":false}',
+          { headers: { "Content-Type": "application/json" } });
+        const log = (await env.KV.get("chatlog", "json")) || [];
+        log.push({ role: "user", text, ts: Date.now() });
+        await env.KV.put("chatlog", JSON.stringify(log.slice(-200)));
+        // feed into the SAME brain as Telegram — all commands + Groq chat
+        const uid = parseInt(env.ALLOWED_ID || "0", 10) || 0;
+        const upd = { message: { message_id: Date.now(), text,
+          chat: { id: uid }, from: { id: uid } } };
+        ctx.waitUntil(handle(upd, env));
+        return new Response('{"ok":true}', { headers: {
+          "Content-Type": "application/json" } });
+      }
+    }
     if (request.method === "GET") return new Response("Sunny online");
 
     // webhook secret check (Telegram sends ?secret_token=)
@@ -342,6 +367,15 @@ async function tg(env, method, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  // mirror every Sunny->boss message into dashboard chatlog
+  if (method === "sendMessage" && body && body.text) {
+    try {
+      const log = (await env.KV.get("chatlog", "json")) || [];
+      log.push({ role: "sunny", text: String(body.text).slice(0, 2000),
+                 ts: Date.now() });
+      await env.KV.put("chatlog", JSON.stringify(log.slice(-200)));
+    } catch (e) {}
+  }
   return r.json();
 }
 

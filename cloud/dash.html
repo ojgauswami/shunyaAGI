@@ -133,6 +133,15 @@ th{color:var(--dim2);font-size:8px;letter-spacing:1.5px;text-transform:uppercase
 .notein input{flex:1;background:var(--chip);border:1px solid var(--line);border-radius:11px;padding:12px;color:var(--txt);font-family:inherit;font-size:11px;outline:none}
 .notein input:focus{border-color:var(--acc);box-shadow:0 0 10px #58a6ff33}
 .notein button{background:#1d3a5f;color:#8fd0ff;border:1px solid #58a6ff;border-radius:11px;padding:0 16px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer}
+#chatlog{display:flex;flex-direction:column;gap:8px;max-height:62vh;overflow-y:auto;padding:6px 2px}
+.msg{max-width:82%;padding:9px 12px;border-radius:14px;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.msg.user{align-self:flex-end;background:linear-gradient(135deg,#1d3a5f,#16324f);border:1px solid #58a6ff88;border-bottom-right-radius:4px;color:#dbe4f0}
+.msg.sunny{align-self:flex-start;background:var(--chip);border:1px solid var(--line);border-bottom-left-radius:4px;color:var(--txt)}
+.msg .mt{display:block;font-size:8.5px;opacity:.55;margin-top:5px;text-align:right}
+.chatin{display:flex;gap:8px;margin-top:10px;position:sticky;bottom:0;background:var(--bg);padding:6px 0}
+.chatin input{flex:1;background:var(--chip);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--txt);font-family:inherit;font-size:11.5px;outline:none}
+.chatin input:focus{border-color:#25d366;box-shadow:0 0 10px #25d36633}
+.chatin button{background:#128c4b;color:#fff;border:none;border-radius:14px;padding:0 18px;font-size:15px;cursor:pointer}
 [data-theme=light] .notein button{background:#dbe9ff;color:#0d4fa0;border-color:#1f6fd0}
 .empty{color:var(--dim2);font-size:11px;text-align:center;padding:22px 0}
 .badge{position:absolute;top:-5px;right:-6px;background:var(--red);color:#fff;font-size:8px;border-radius:8px;padding:1px 5px;font-weight:800;animation:pop .3s}
@@ -161,6 +170,7 @@ th{color:var(--dim2);font-size:8px;letter-spacing:1.5px;text-transform:uppercase
     <button id="t_drafts" onclick="tab('drafts')">DRAFTS<span id="dbadge" class="badge" style="display:none"></span></button>
     <button id="t_out" onclick="tab('out')">OUTBOX</button>
     <button id="t_world" onclick="tab('world')">WORLD</button>
+    <button id="t_chat" onclick="tab('chat')">💬 CHAT</button>
     <button id="t_mem" onclick="tab('mem')">MEMORY</button>
   </div>
   <div id="v_sys" class="vw"></div>
@@ -170,6 +180,10 @@ th{color:var(--dim2);font-size:8px;letter-spacing:1.5px;text-transform:uppercase
     <div id="wmap"></div>
     <div id="wlegend"></div>
     <div id="winfo" class="chip" style="display:block;text-align:center;margin-top:8px">Tap a city dot</div>
+  </div>
+  <div id="v_chat" class="vw">
+    <div id="chatlog"></div>
+    <div class="chatin"><input id="chatmsg" placeholder="Say anything — scan Delhi, run pipeline, pause, status..." onkeydown="if(event.key==='Enter')sendChat()"><button onclick="sendChat()">➤</button></div>
   </div>
   <div id="v_mem" class="vw"><div id="mem"></div>
     <div class="notein"><input id="note" placeholder="Note for Sunny..."><button onclick="sendNote()">SEND</button></div>
@@ -299,26 +313,48 @@ function loop(){
 }
 function tab(t){SFX.open();
  cur=t;
- ['sys','drafts','out','world','mem'].forEach(function(x){
+ ['sys','drafts','out','world','chat','mem'].forEach(function(x){
   document.getElementById('v_'+x).style.display=(x===t?'block':'none');
   document.getElementById('t_'+x).className=(x===t?'on':'');
  });
  renderCurrent();sheet.classList.remove('hidden');
+ if(t==='chat')loadChat();
 }
 function renderCurrent(){
  if(cur==='sys')renderAgent();
  if(cur==='drafts')renderDrafts();
  if(cur==='out')renderFeed();
  if(cur==='world')renderWorld();
+ if(cur==='chat')loadChat();
  if(cur==='mem')document.getElementById('mem').textContent=DATA.memory||'(empty — Sunny writes notes here)';
+}
+var CHAT_LAST=0;
+async function loadChat(){
+ try{
+  var r=await fetch('/dash/chat');var log=await r.json();
+  var el=document.getElementById('chatlog');if(!el)return;
+  el.innerHTML=log.map(function(m){
+   var mine=m.role==='user';
+   return '<div class="msg '+(mine?'user':'sunny')+'">'+esc(m.text||'')
+    +'<span class="mt">'+new Date(m.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'</span></div>';
+  }).join('')||'<div class="empty">Say anything — "scan Jaipur", "run pipeline", "pause", "status"...</div>';
+  el.scrollTop=el.scrollHeight;
+ }catch(e){}
+}
+async function sendChat(){
+ var i=document.getElementById('chatmsg'),t=i.value.trim();if(!t)return;
+ i.value='';SFX.tap();
+ try{await fetch('/dash/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t})});}catch(e){SFX.deny();return}
+ setTimeout(loadChat,1200);setTimeout(loadChat,4000);
 }
 function pick(id){SEL=id;SFX.tap();renderAgent();sheet.classList.remove('hidden');
  document.querySelectorAll('.planet').forEach(function(p){p.classList.remove('sel')});
  var el=document.getElementById('p_'+id);if(el)el.classList.add('sel');
  document.querySelectorAll('.tabs button').forEach(function(b){b.classList.remove('on')});
  document.getElementById('t_sys').classList.add('on');cur='sys';
- ['sys','drafts','out','world','mem'].forEach(function(x){document.getElementById('v_'+x).style.display=(x==='sys'?'block':'none')});
+ ['sys','drafts','out','world','chat','mem'].forEach(function(x){document.getElementById('v_'+x).style.display=(x==='sys'?'block':'none')});
 }
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function renderAgent(){
  var a=(SEL==='core'||!SEL)?{name:'SHUNYA CORE',role:'Main brain — orchestrates every agent, 24/7 on Cloudflare edge',status:'active',metric:'always on'}:(AG.find(function(x){return x.id===SEL})||{});
  var d=DATA,paused=d.control&&d.control.paused;
