@@ -2,11 +2,12 @@
   "rerun_count": 2,
   "fail_counts": {
     "Self-Heal Agent": 10,
-    "Lead Pipeline": 16,
-    "Agent Job Dispatcher": 37,
-    "The Council (Agent Deliberation)": 11,
-    "Send Approved Outreach": 9,
-    "Ahmedabad Deep Scrape": 1
+    "Lead Pipeline": 18,
+    "Agent Job Dispatcher": 41,
+    "The Council (Agent Deliberation)": 13,
+    "Send Approved Outreach": 10,
+    "Ahmedabad Deep Scrape": 1,
+    "Patan Deep Scrape": 1
   },
-  "last_run": "2026-11-19T19:12"
+  "last_run": "2026-11-20T01:21"
 }
