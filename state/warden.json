@@ -1,17 +1,17 @@
 {
-  "runs": 17,
+  "runs": 18,
   "cap_queued": {
     "warden:timezone": "2026-11-16T03:18:50.538566+00:00"
   },
-  "last_run": "2026-12-02T16:45",
+  "last_run": "2026-12-03T18:46",
   "last_findings": [
     {
       "sev": "warn",
-      "msg": "25 draft cards pending"
+      "msg": "32 draft cards pending"
     },
     {
       "sev": "warn",
-      "msg": "10 jobs queued >6h"
+      "msg": "3 jobs queued >6h"
     }
   ]
 }
