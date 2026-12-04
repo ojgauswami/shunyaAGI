@@ -6,3 +6,7 @@
 {"ts": 1795098974.8, "agent": "sender", "event": "send-fail", "to": "toaipham@yahoo.com", "errors": 1, "err": "trace() got multiple values for argument 'agent'"}
 {"ts": 1795098976.0, "agent": "sender", "event": "send-fail", "to": "highland@riverydental.com", "errors": 1, "err": "trace() got multiple values for argument 'agent'"}
 {"ts": 1795098977.1, "agent": "sender", "event": "send-fail", "to": "info@jensenpediatricdentistry.com", "errors": 1, "err": "trace() got multiple values for argument 'agent'"}
+{"ts": 1796372792.4, "agent": "sender", "event": "send-fail", "to": "drsanjaychhabra@yahoo.com", "errors": 1, "err": "trace() got multiple values for argument 'agent'"}
+{"ts": 1796372793.3, "agent": "sender", "event": "send-fail", "to": "krishnahospital@yahoo.com", "errors": 1, "err": "trace() got multiple values for argument 'agent'"}
+{"ts": 1796372794.2, "agent": "sender", "event": "send-fail", "to": "anilvpatel@hotmail.com", "errors": 1, "err": "trace() got multiple values for argument 'agent'"}
+{"ts": 1796372795.1, "agent": "sender", "event": "send-fail", "to": "adityaeyehospital@gmail.com", "errors": 1, "err": "trace() got multiple values for argument 'agent'"}
