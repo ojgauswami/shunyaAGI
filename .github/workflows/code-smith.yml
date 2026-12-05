@@ -2,7 +2,7 @@ name: Code Smith + Prediction
 
 on:
   schedule:
-    - cron: "23 */6 * * *"    # predictions every 6h; codegen jobs when queued
+    - cron: "23 */12 * * *"    # predictions every 6h; codegen jobs when queued
   workflow_dispatch: {}
 
 concurrency:

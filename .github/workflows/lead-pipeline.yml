@@ -4,8 +4,6 @@ on:
   schedule:
     # 3x daily — covers India + US/EU daytime overlap windows
     - cron: "0 3 * * *"   # ~8:30am IST
-    - cron: "0 9 * * *"   # ~2:30pm IST
-    - cron: "0 15 * * *"  # ~8:30pm IST
   workflow_dispatch: {}    # manual "Run workflow" button
 
 permissions:

@@ -2,7 +2,7 @@ name: GitHub Guardian
 
 on:
   schedule:
-    - cron: "23,53 * * * *"   # every 30 min — watches for failures
+    - cron: "23 */6 * * *"   # every 30 min — watches for failures
   workflow_dispatch: {}
 
 concurrency:

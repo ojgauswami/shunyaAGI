@@ -1,7 +1,7 @@
 name: Client Hunter
 on:
   schedule:
-    - cron: "30 4,16 * * *"   # ~10am & 10pm IST — fresh buyer requests
+    - cron: "30 4 * * *"   # ~10am & 10pm IST — fresh buyer requests
   workflow_dispatch:
 
 permissions:

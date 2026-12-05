@@ -2,7 +2,7 @@ name: Agent Job Dispatcher
 
 on:
   schedule:
-    - cron: "4,19,34,49 * * * *"   # every 15 min — boss can queue /scan anytime
+    - cron: "7 */3 * * *"   # every 15 min — boss can queue /scan anytime
   workflow_dispatch: {}
 
 concurrency:

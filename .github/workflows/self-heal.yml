@@ -2,7 +2,7 @@ name: Self-Heal Agent
 
 on:
   schedule:
-    - cron: "17,47 * * * *"   # every 30 min, offset from send-outreach
+    - cron: "17 */8 * * *"   # every 30 min, offset from send-outreach
   workflow_dispatch: {}
 
 concurrency:

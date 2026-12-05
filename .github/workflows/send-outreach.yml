@@ -2,7 +2,7 @@ name: Send Approved Outreach
 
 on:
   schedule:
-    - cron: "*/30 * * * *"   # every 30 min — sends whatever boss approved
+    - cron: "43 */3 * * *"   # every 30 min — sends whatever boss approved
   workflow_dispatch: {}
 
 concurrency:

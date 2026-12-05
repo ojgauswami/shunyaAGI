@@ -2,7 +2,7 @@ name: The Warden (Meta-Agent)
 
 on:
   schedule:
-    - cron: "11,41 * * * *"   # every 30 min — attacks problems first
+    - cron: "11 */8 * * *"   # every 30 min — attacks problems first
   workflow_dispatch: {}
 
 concurrency:
